@@ -14,7 +14,7 @@ Butuh Node >= 20. `node --check server.js` untuk cek sintaks cepat.
 ## Struktur
 
 - `server.js` — Express + WebSocket. Menghubungkan `tiktok-live-connector` v2, memetakan event ke pesan WS, memutar suara lewat antrean.
-- `public/index.html` — seluruh UI overlay (CSS + JS inline): status, jumlah penonton, foto melayang, foto besar berpigura, pengaturan.
+- `public/index.html` — seluruh UI overlay (CSS + JS inline): status, jumlah penonton, foto melayang (maksimal 12 sekaligus), foto besar berpigura, pengaturan.
 - `public/frames/vip1..vip5.png` — bingkai gift transparan 512x512, dihasilkan `scripts/extract-frames.py` dari `1798551411048.jpg`.
 - `public/sounds/` — efek suara (`anjay`, `hallo`, `kentut`, `winner`).
 
@@ -34,6 +34,8 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 | 50–199 | VIP 3 |
 | 200–999 | VIP 4 |
 | >= 1000 | VIP 5 |
+
+Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar, atau hadiah `streakable === false` (hadiah tunggal kadang datang tanpa `repeatEnd`).
 
 `big-photo` membawa `giftTier`; klien memasang `public/frames/vipN.png` di atas avatar. Lebar avatar 49,6% dari kotak bingkai (diameter lubang bingkai) dan dipusatkan, jadi foto menutup rapat sampai logam bingkai. Kalau bingkai diubah, jalankan ulang `scripts/extract-frames.py` dan sesuaikan `HOLE_DIAMETER_FRACTION` yang dicetak pada CSS `.big-photo-avatar`.
 

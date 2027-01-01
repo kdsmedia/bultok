@@ -175,7 +175,9 @@ function handleGift(data) {
     const diamonds = (Number(gift.diamondCount) || 0) * count;
     const tier = giftTier(diamonds);
 
-    if (!data.repeatEnd) {
+    // hadiah non-streakable bisa datang tanpa repeatEnd; anggap langsung final
+    const isFinal = Boolean(data.repeatEnd) || gift.streakable === false;
+    if (!isFinal) {
         console.log(`${info.uniqueId} is sending gift ${giftName} x${count}`);
         return;
     }

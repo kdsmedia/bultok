@@ -153,7 +153,8 @@
 
         /* Foto pengirim gift memakai bingkai VIP sesuai nilai hadiah */
         .big-photo {
-            display: none;
+            display: block;
+            visibility: hidden;
             position: fixed;
             top: 50%;
             left: 50%;
@@ -163,13 +164,17 @@
             opacity: 0;
             pointer-events: none;
             z-index: 2000;
-            transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.25);
+            transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.25),
+                visibility 0s linear 0.3s;
+            will-change: opacity, transform;
         }
 
         .big-photo.show {
-            display: block;
+            visibility: visible;
             opacity: 1;
             transform: translate(-50%, -50%) scale(1);
+            transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.25),
+                visibility 0s linear 0s;
         }
 
         /* 49.6% = diameter lubang bingkai, agar foto pas sampai ke logam bingkai */
@@ -338,10 +343,27 @@
             }
         }
 
+        const MAX_FLOATING_PHOTOS = 12;
+        const floatingPhotos = [];
+
+        function removeFloatingPhoto(photo) {
+            clearInterval(photo.timer);
+            photo.element.style.opacity = 0;
+            setTimeout(() => photo.element.remove(), 1000);
+            const index = floatingPhotos.indexOf(photo);
+            if (index !== -1) {
+                floatingPhotos.splice(index, 1);
+            }
+        }
+
         function showFloatingPhoto(pictureUrl, userName) {
             if (!pictureUrl) {
                 return;
             }
+            while (floatingPhotos.length >= MAX_FLOATING_PHOTOS) {
+                removeFloatingPhoto(floatingPhotos[0]);
+            }
+
             const floatingImage = document.createElement('img');
             floatingImage.src = pictureUrl;
             floatingImage.alt = userName || '';
@@ -352,17 +374,13 @@
             const positionImageRandomly = () => {
                 const x = Math.random() * Math.max(window.innerWidth - imageSize, 0);
                 const y = Math.random() * Math.max(window.innerHeight - imageSize, 0);
-                floatingImage.style.transform = `translate(${x}px, ${y}px)`;
+                floatingImage.style.transform = `translate3d(${x}px, ${y}px, 0)`;
             };
 
             positionImageRandomly();
-            const moveTimer = setInterval(positionImageRandomly, 500);
-
-            setTimeout(() => {
-                clearInterval(moveTimer);
-                floatingImage.style.opacity = 0;
-                setTimeout(() => floatingImage.remove(), 1000);
-            }, 30000);
+            const photo = { element: floatingImage, timer: setInterval(positionImageRandomly, 500) };
+            floatingPhotos.push(photo);
+            setTimeout(() => removeFloatingPhoto(photo), 30000);
         }
 
         const FRAME_IMAGES = {
