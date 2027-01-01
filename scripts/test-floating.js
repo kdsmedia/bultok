@@ -158,13 +158,10 @@ function createOrbitHarness() {
         `
         const ORBIT_PERIOD_MS = ${extractNumber('ORBIT_PERIOD_MS')};
         const ORBIT_RAMP_MS = ${extractNumber('ORBIT_RAMP_MS')};
-        const ORBIT_MARGIN = ${extractNumber('ORBIT_MARGIN')};
-        const ORBIT_RADIUS = ${extractNumber('ORBIT_RADIUS')};
+        const ORBIT_OVERSCAN = ${extractNumber('ORBIT_OVERSCAN')};
         const ORBIT_WOBBLE = ${extractNumber('ORBIT_WOBBLE')};
-        const CHICK_SPACING = ${extractNumber('CHICK_SPACING')};
         ${extractFunction(html, 'orbitOffset')}
-        ${extractFunction(html, 'trailPointAtDistance')}
-        return { orbitOffset, trailPointAtDistance, ORBIT_PERIOD_MS, ORBIT_RAMP_MS, CHICK_SPACING };
+        return { orbitOffset, ORBIT_PERIOD_MS, ORBIT_RAMP_MS, ORBIT_OVERSCAN };
         `
     );
     return factory();
@@ -184,11 +181,19 @@ function createParadeHarness() {
         ${extractFunction(html, 'formationAt')}
         ${extractFunction(html, 'separatePoints')}
         ${extractFunction(html, 'chickTargetFor')}
+        ${extractFunction(html, 'childOrbitPoint')}
+        ${extractFunction(html, 'burstProgress')}
+        ${extractFunction(html, 'burstSpread')}
+        ${extractFunction(html, 'childFade')}
         return {
             formationPoint,
             formationAt,
             separatePoints,
             chickTargetFor,
+            childOrbitPoint,
+            burstProgress,
+            burstSpread,
+            childFade,
             FORMATIONS,
             FORMATION_MS,
             FORMATION_BLEND_MS,
@@ -356,14 +361,23 @@ async function run() {
     });
 
     await test('foto besar mulai berkeliling dari tengah tanpa melompat', () => {
-        const { orbitOffset } = createOrbitHarness();
-        const start = orbitOffset(0, 1920, 1080, 620);
+        const { orbitOffset, ORBIT_PERIOD_MS } = createOrbitHarness();
+        const width = 1920;
+        const height = 1080;
+        const start = orbitOffset(0, width, height);
         assert(Math.abs(start.x) < 0.001 && Math.abs(start.y) < 0.001, 'titik awal bukan di tengah');
-        const early = orbitOffset(300, 1920, 1080, 620);
+        const early = orbitOffset(60, width, height);
         assert(Math.hypot(early.x, early.y) < 120, 'radius langsung melompat jauh');
+        let previous = start;
+        for (let elapsed = 16; elapsed <= ORBIT_PERIOD_MS; elapsed += 16) {
+            const point = orbitOffset(elapsed, width, height);
+            const jump = Math.hypot(point.x - previous.x, point.y - previous.y);
+            assert(jump < 40, `orbit melompat ${jump.toFixed(1)}px pada ${elapsed}ms`);
+            previous = point;
+        }
     });
 
-    await test('foto besar berputar mengelilingi layar dan tetap utuh di dalam layar', () => {
+    await test('foto besar berputar mengelilingi layar dan menyembul lewat tepi', () => {
         const { orbitOffset, ORBIT_PERIOD_MS } = createOrbitHarness();
         const width = 1920;
         const height = 1080;
@@ -372,55 +386,28 @@ async function run() {
         let maxX = 0;
         let maxY = 0;
         for (let elapsed = 0; elapsed <= ORBIT_PERIOD_MS; elapsed += 50) {
-            const point = orbitOffset(elapsed, width, height, size);
+            const point = orbitOffset(elapsed, width, height);
             assert(
-                Math.abs(point.x) <= (width - size) / 2,
-                `foto keluar layar mendatar: ${Math.round(point.x)}px`
+                Math.abs(point.x) <= width * 0.6,
+                `pusat foto terlalu jauh keluar layar mendatar: ${Math.round(point.x)}px`
             );
             assert(
-                Math.abs(point.y) <= (height - size) / 2,
-                `foto keluar layar tegak: ${Math.round(point.y)}px`
+                Math.abs(point.y) <= height * 0.6,
+                `pusat foto terlalu jauh keluar layar tegak: ${Math.round(point.y)}px`
             );
             maxX = Math.max(maxX, Math.abs(point.x));
             maxY = Math.max(maxY, Math.abs(point.y));
             quadrants.add(`${point.x >= 0 ? 'k' : 'b'}${point.y >= 0 ? 'a' : 't'}`);
         }
         assert(quadrants.size === 4, `tidak mengelilingi layar, hanya ${quadrants.size} kuadran`);
-        assert(maxX > (width - size) / 4, `putaran mendatar terlalu sempit: ${Math.round(maxX)}px`);
-        assert(maxY > (height - size) / 4, `putaran tegak terlalu sempit: ${Math.round(maxY)}px`);
-    });
-
-    await test('10 foto kecil berbaris di belakang induk dengan jarak tetap', () => {
-        const { trailPointAtDistance, CHICK_SPACING } = createOrbitHarness();
-        const trail = [];
-        for (let step = 0; step <= 200; step += 1) {
-            trail.push({ x: step * 10, y: 0, time: step * 16, distance: step * 10 });
-        }
-        let previousX = Infinity;
-        for (let index = 0; index < 10; index += 1) {
-            const distance = (index + 1) * CHICK_SPACING;
-            const point = trailPointAtDistance(trail, distance);
-            const newest = trail[trail.length - 1];
-            assert(point, `anak ayam ${index + 1} tidak dapat titik`);
-            const gap = Math.hypot(newest.x - point.x, newest.y - point.y);
-            assert(
-                Math.abs(gap - distance) < 10,
-                `jarak anak ayam ${index + 1} meleset: ${Math.round(gap)}px != ${distance}px`
-            );
-            assert(point.x < previousX, 'barisan anak ayam tidak berurutan di belakang induk');
-            previousX = point.x;
-        }
-    });
-
-    await test('jejak kosong atau terlalu pendek tetap aman', () => {
-        const { trailPointAtDistance } = createOrbitHarness();
-        assert.strictEqual(trailPointAtDistance([], 200), null);
-        const trail = [
-            { x: 0, y: 0, time: 0, distance: 0 },
-            { x: 5, y: 0, time: 16, distance: 5 }
-        ];
-        assert.deepStrictEqual(trailPointAtDistance(trail, 900), trail[0]);
-        assert.strictEqual(trailPointAtDistance(trail, 0).x, 5);
+        assert(
+            maxX + size / 2 > width / 2,
+            `foto tidak pernah menyentuh tepi mendatar: ${Math.round(maxX + size / 2)}px`
+        );
+        assert(
+            maxY + size / 2 > height / 2,
+            `foto tidak pernah menyentuh tepi tegak: ${Math.round(maxY + size / 2)}px`
+        );
     });
 
     await test('tiap pengirim dapat posisi sendiri, tidak menumpuk di tengah', () => {
@@ -515,6 +502,124 @@ async function run() {
             assert(share * count <= CHICK_TOTAL_MAX, `total foto kecil terlalu banyak: ${share * count}`);
             previous = share;
         }
+    });
+
+    await test('foto anak memakai bingkai induk dengan ukuran tepat separuh', () => {
+        const child = /\.big-photo-child\s*\{([^}]*)\}/.exec(html);
+        assert(child, 'kelas .big-photo-child tidak ada');
+        assert(
+            /--big-photo-size:\s*calc\(min\(78vmin, 620px\) \/ 2\)/.test(child[1]),
+            'ukuran foto anak bukan separuh ukuran induk'
+        );
+        const parent = /\.big-photo\s*\{([^}]*)\}/.exec(html);
+        assert(
+            /--big-photo-size:\s*min\(78vmin, 620px\)/.test(parent[1]),
+            'ukuran foto induk bukan ukuran default'
+        );
+        const addChick = extractFunction(html, 'addChick');
+        assert(addChick.includes('buildDancerElement'), 'foto anak tidak memakai elemen bingkai yang sama');
+        assert(addChick.includes('big-photo-child'), 'foto anak tidak diberi kelas ukuran separuh');
+        assert(addChick.includes('applyDancerLook'), 'bingkai/foto anak tidak disiapkan seperti induk');
+    });
+
+    await test('bingkai selalu di depan foto dan lubangnya utuh', () => {
+        const frameZ = /\.big-photo-frame\s*\{([^}]*)\}/.exec(html);
+        const avatarZ = /\.big-photo-avatar\s*\{([^}]*)\}/.exec(html);
+        assert(frameZ && avatarZ, 'aturan .big-photo-frame / .big-photo-avatar tidak ada');
+        const frameIndex = Number(/z-index:\s*(\d+)/.exec(frameZ[1])[1]);
+        const avatarIndex = Number(/z-index:\s*(\d+)/.exec(avatarZ[1])[1]);
+        assert(frameIndex > avatarIndex, `bingkai (z ${frameIndex}) tidak di depan foto (z ${avatarIndex})`);
+        assert(
+            /--hole-w/.test(avatarZ[1]) && /--hole-h/.test(avatarZ[1]),
+            'foto tidak memakai ukuran lubang bingkai'
+        );
+        assert(/border-radius:\s*50%/.test(avatarZ[1]), 'foto tidak mengikuti bentuk lubang elips');
+        assert(/object-fit:\s*cover/.test(avatarZ[1]), 'foto tidak memenuhi seluruh lubang');
+    });
+
+    await test('foto anak mengelilingi induk dengan jarak dan kecepatan berbeda', () => {
+        const { childOrbitPoint } = createParadeHarness();
+        const size = 620;
+        for (let index = 0; index < 10; index += 1) {
+            for (let time = 0; time <= 20000; time += 250) {
+                const point = childOrbitPoint(index, time, size);
+                const radius = Math.hypot(point.x, point.y);
+                assert(
+                    radius > size * 0.15 && radius < size * 1.05,
+                    `jarak anak ${index} di luar jangkauan: ${radius.toFixed(0)}px`
+                );
+            }
+        }
+        const points = [];
+        for (let index = 0; index < 10; index += 1) {
+            points.push(childOrbitPoint(index, 5000, size));
+        }
+        assert(closestPair(points) > 20, `anak-anak menumpuk: ${closestPair(points).toFixed(1)}px`);
+
+        const moves = [];
+        for (let index = 0; index < 6; index += 1) {
+            const before = childOrbitPoint(index, 0, size);
+            const after = childOrbitPoint(index, 1200, size);
+            moves.push(Math.hypot(after.x - before.x, after.y - before.y));
+        }
+        const gap = Math.max(...moves) - Math.min(...moves);
+        assert(gap > 20, `semua anak bergerak dengan jarak sama: selisih ${gap.toFixed(1)}px`);
+    });
+
+    await test('fase pecah menyebar lalu memudar satu per satu', () => {
+        const { burstProgress, burstSpread, childFade } = createParadeHarness();
+        const life = 30000;
+        const burst = 3600;
+        assert.strictEqual(burstProgress(0, life, burst), 0, 'pecah dimulai terlalu cepat');
+        assert.strictEqual(burstProgress(life - burst, life, burst), 0, 'pecah dimulai terlalu cepat');
+        assert(burstProgress(life - burst / 2, life, burst) > 0.4, 'pecah berjalan terlalu lambat');
+        assert.strictEqual(burstProgress(life, life, burst), 1, 'pecah tidak selesai tepat waktu');
+
+        assert.strictEqual(burstSpread(0), 1, 'barisan sudah mekar padahal belum pecah');
+        assert(burstSpread(1) > 4, 'pecahan tidak menyebar jauh');
+        let previous = 0;
+        for (let step = 0; step <= 10; step += 1) {
+            const value = burstSpread(step / 10);
+            assert(value >= previous, 'pecahan menyempit, bukan menyebar');
+            previous = value;
+        }
+
+        assert.strictEqual(childFade(0, 0), 1, 'anak sudah pudar padahal formasi masih utuh');
+        assert.strictEqual(childFade(1, 0), 0, 'anak tidak pudar saat pecah selesai');
+        for (let step = 1; step < 6; step += 1) {
+            assert(
+                childFade(0.5, step) <= childFade(0.5, step - 1),
+                'anak hilang tidak berurutan dari belakang'
+            );
+        }
+        assert(childFade(0.5, 5) < childFade(0.5, 0), 'anak terakhir tidak bertahan paling lama');
+    });
+
+    await test('gerakan tidak dikunci di dalam layar', () => {
+        assert(!/clampToScreen/.test(html), 'masih ada pembatas posisi yang mengunci foto di layar');
+        const { childOrbitPoint } = createParadeHarness();
+        const size = 620;
+        let maxRadius = 0;
+        for (let index = 0; index < 10; index += 1) {
+            for (let time = 0; time <= 20000; time += 200) {
+                const point = childOrbitPoint(index, time, size);
+                maxRadius = Math.max(maxRadius, Math.hypot(point.x, point.y));
+            }
+        }
+        assert(maxRadius > 300, `jangkauan anak terlalu sempit: ${maxRadius.toFixed(0)}px`);
+        assert(/ORBIT_OVERSCAN/.test(html), 'orbit induk tidak punya penyembul keluar layar');
+    });
+
+    await test('tarik ke bawah memuat ulang halaman', () => {
+        assert(html.includes('id="pullRefresh"'), 'indikator tarik-untuk-muat-ulang tidak ada');
+        assert(/#pullRefresh\.loading \.pull-spinner/.test(html), 'animasi loading tidak ada');
+        assert(/const PULL_TRIGGER = \d+/.test(html), 'ambang tarikan tidak diatur');
+        assert(html.includes("addEventListener('pointermove'"), 'tarikan tidak dilacak');
+        assert(html.includes('window.location.reload()'), 'halaman tidak dimuat ulang setelah ditarik');
+        assert(
+            /pointerdown[\s\S]{0,400}closest\('button, input, select, textarea, a'\)/.test(html),
+            'tarikan bisa bentrok dengan tombol'
+        );
     });
 
     console.log(`\n${passed} lulus, ${failed} gagal`);

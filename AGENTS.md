@@ -39,19 +39,28 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 | 200–999 | VIP 4 |
 | >= 1000 | VIP 5 |
 
-### Arak-arakan foto hadiah (satu pengirim = satu foto)
+### Arak-arakan foto hadiah (satu pengirim = satu induk)
 
-Tiap hadiah final menambah satu pemain baru (`createDancer`), bukan menimpa foto sebelumnya. Pemain disimpan di array `parade` (maksimal `PARADE_MAX` = 5); kalau penuh, pemain terlama keluar lebih dulu. Semua pemain digerakkan satu loop rAF (`startParade` -> `stepParade`).
+Tiap hadiah final menambah satu foto induk berbingkai (`createDancer`), bukan menimpa foto sebelumnya. Induk disimpan di array `parade` (maksimal `PARADE_MAX` = 5); kalau penuh, induk terlama keluar lebih dulu. Semua gerak dijalankan satu loop rAF (`startParade` -> `stepParade`).
 
-- **Sendirian** (`parade.length === 1`): tetap memakai orbit elips lama (`orbitOffset`) — radius tumbuh dari 0 selama `ORBIT_RAMP_MS`, satu putaran `ORBIT_PERIOD_MS` (20 detik).
-- **Ramai** (2 pemain atau lebih): posisi diambil dari `formationAt`, yaitu bentuk formasi yang berganti tiap `FORMATION_MS` (9 detik) dan diblender selama `FORMATION_BLEND_MS` supaya tidak melompat. Bentuknya ada di `FORMATIONS`: `spiral` (jari-jari berbeda lalu berputar), `fireworks` (pancaran kembang api), `vortex` (melingkar berputar), `wave` (barisan arak-arakan naik-turun), `star` (sudut luar-dalam bintang).
-- **Tidak menumpuk**: `formationPoint` memberi tiap pemain slot berbeda, lalu `separatePoints` mendorong pemain yang lebih dekat dari `PARADE_GAP` (0,92 x lebar foto) supaya selalu ada jarak.
-- **Halus**: posisi tiap pemain dikejar dengan pelandaian `FORMATION_GLIDE_MS` (220 ms), jadi pergantian formasi atau perubahan jumlah pemain tidak membuat foto melompat.
-- Ukuran foto mengecil saat parade: `--big-photo-size` = `min(78vmin, 620px)` sendirian, `min(38vmin, 320px)` saat rame.
+- **Sendirian** (`parade.length === 1`): berkeliling mengikuti elips `orbitOffset`, radius tumbuh dari 0 selama `ORBIT_RAMP_MS`, satu putaran `ORBIT_PERIOD_MS` (20 detik).
+- **Ramai** (2 induk atau lebih): posisi dari `formationAt`, bentuknya berganti tiap `FORMATION_MS` (9 detik) dan diblender `FORMATION_BLEND_MS` supaya tidak melompat. Bentuk di `FORMATIONS`: `spiral`, `fireworks`, `vortex`, `wave`, `star`. `separatePoints` menjaga jarak minimal `PARADE_GAP` x lebar bingkai.
+- **Halus**: posisi dikejar dengan pelandaian `FORMATION_GLIDE_MS` (220 ms).
+- **Boleh lewat tepi layar**: tidak ada `clampToScreen`; pusat orbit memakai `ORBIT_OVERSCAN` (0,94) sehingga bingkai menyembul keluar layar lalu masuk lagi.
 
-Foto kecil (anak ayam) menempel pada jejak induknya masing-masing: tiap frame posisi induk dicatat bersama jarak tempuhnya, lalu anak ke-n diletakkan `n * CHICK_SPACING` (74 px) di belakang sepanjang jalur (`trailPointAtDistance`). Jumlahnya dibagi rata oleh `chickTargetFor`: 10 saat sendirian, 9/6/4/3 saat 2/3/4/5 pemain (total maksimal `CHICK_TOTAL_MAX` = 18) dan lahir tiap `CHICK_INTERVAL_MS` (240 ms). Anak ayam hidup `CHICK_LIFE_MS`; saat induk hilang, ia lepas dan melayang sendiri lalu memudar setelah `RELEASED_CHICK_LIFE_MS` (5 detik) supaya layar tidak penuh.
+Ukuran: induk selalu `--big-photo-size: min(78vmin, 620px)`; foto anak `calc(min(78vmin, 620px) / 2)` (tepat separuh) lewat kelas `.big-photo-child`. Anak memakai `buildDancerElement()` + `applyDancerLook()` yang sama, jadi bingkai, warna, dan detailnya identik dengan induk. Bingkai (`.big-photo-frame`, z-index 2) selalu di depan foto (`.big-photo-avatar`, z-index 1) dan foto memakai ukuran lubang `--hole-w`/`--hole-h` dari `FRAME_LAYOUT`.
 
-Pratinjau: `?demo=5` bingkai diam di tengah, `?demo=5&gerak=1` gerakan penuh, `?parade=4` empat pengirim sekaligus untuk melihat formasinya.
+Foto anak lahir satu per satu tiap `CHICK_INTERVAL_MS` (240 ms) sebanyak `chickTargetFor`: 8 saat sendirian, lalu dibagi rata (maksimal `CHICK_TOTAL_MAX` = 16). Posisinya `childOrbitPoint`: tiap anak punya jari-jari, kecepatan putar, dan fase sendiri (0,7-1,0 x ukuran induk) sehingga sebarannya seperti kembang api yang mengelilingi induk.
+
+Fase akhir (`BURST_MS` = 3,6 detik terakhir): `burstProgress` naik 0..1, `burstSpread` mekarkan barisan keluar, `childFade` memudarkan anak satu per satu dari yang paling belakang, lalu induk dan anaknya dihapus (`removeDancer`).
+
+Foto hanya ditampilkan setelah gambarnya benar-benar siap (`load`), sebelum itu yang tampil huruf awal nama, jadi lubang bingkai tidak pernah tampak hitam atau kosong saat gambar masih dimuat.
+
+Pratinjau: `?demo=5` bingkai diam di tengah, `?demo=5&gerak=1` gerakan penuh, `?parade=4` empat pengirim sekaligus.
+
+### Tarik ke bawah untuk memuat ulang
+
+Halaman punya pull-to-refresh sendiri (bukan scroll bawaan): `pointerdown` di area kosong mencatat titik awal, `pointermove` ke bawah lebih dari 14 px menampilkan `#pullRefresh`, dan `pointerup` melewati `PULL_TRIGGER` (96 px) memutar spinner lalu `window.location.reload()`. Gestur diabaikan kalau dimulai dari `button, input, select, textarea, a` supaya tidak bentrok dengan tombol pengaturan atau interaksi lain.
 
 Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar, hadiah `streakable === false`, atau tidak ada kabar lanjutan selama `GIFT_SETTLE_MS` (2,5 detik). Timer cadangan ini perlu karena TikTok sering tidak mengirim `repeatEnd`, dan tanpa timer foto pengirim tidak pernah muncul. Rangkaian hadiah yang sama hanya menghasilkan satu foto karena timer lama dibatalkan setiap kali hadiah berikutnya datang.
 
@@ -116,7 +125,7 @@ Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol 
 ## Uji
 
 - `npm test` → `scripts/test-welcome.js` (24 kasus), `scripts/test-user-info.js` (8 kasus), `scripts/test-tts.js` (16 kasus), `scripts/test-floating.js` (9 kasus), `scripts/test-gift.js` (3 kasus).
-- `scripts/test-floating.js` juga menguji mesin formasi: slot tiap pemain tidak menumpuk (`formationPoint`), tetap di dalam layar, pergantian bentuk diblender (`formationAt`), pendorong jarak (`separatePoints`), dan pembagian foto kecil (`chickTargetFor`).
+- `scripts/test-floating.js` juga menguji mesin arak-arakan: slot tiap pemain tidak menumpuk (`formationPoint`), pergantian bentuk diblender (`formationAt`), pendorong jarak (`separatePoints`), pembagian foto anak (`chickTargetFor`), orbit anak (`childOrbitPoint`), fase pecah (`burstProgress`/`burstSpread`/`childFade`), ukuran anak separuh induk, urutan lapisan bingkai di atas foto, gerakan yang boleh lewat tepi layar, dan pull-to-refresh.
 - `scripts/test-gift.js` menjalankan `server.js` sungguhan di port 45871 dengan konektor TikTok palsu (`require.cache`), lalu memeriksa pesan `big-photo`, `giftTier`, dan timer cadangan hadiah.
 - Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).
 

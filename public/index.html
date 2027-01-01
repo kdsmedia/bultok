@@ -1119,13 +1119,14 @@
 
         /* Foto pengirim gift memakai bingkai VIP sesuai nilai hadiah */
         .big-photo {
+            --big-photo-size: min(78vmin, 620px);
             display: block;
             visibility: hidden;
             position: fixed;
             top: 50%;
             left: 50%;
-            width: var(--big-photo-size, min(78vmin, 620px));
-            height: var(--big-photo-size, min(78vmin, 620px));
+            width: var(--big-photo-size);
+            height: var(--big-photo-size);
             transform: translate(-50%, -50%) scale(0.82);
             opacity: 0;
             pointer-events: none;
@@ -1139,12 +1140,65 @@
             display: none;
         }
 
+        /* Foto anak: bingkai sama persis dengan induk, ukuran tepat separuh */
+        .big-photo-child {
+            --big-photo-size: calc(min(78vmin, 620px) / 2);
+            z-index: 1500;
+        }
+
         .big-photo.show {
             visibility: visible;
             opacity: 1;
             transform: translate(-50%, -50%) scale(1);
             transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.25),
                 visibility 0s linear 0s;
+        }
+
+        /* Indikator tarik ke bawah untuk memuat ulang */
+        #pullRefresh {
+            position: fixed;
+            top: 0;
+            left: 50%;
+            transform: translate(-50%, -80px);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 18px;
+            border-radius: 0 0 18px 18px;
+            background: rgba(12, 20, 32, 0.92);
+            color: #cfe8ff;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+            z-index: 4000;
+        }
+        #pullRefresh.pulling {
+            opacity: 1;
+        }
+        #pullRefresh.ready .pull-label::after {
+            content: ' - lepaskan';
+        }
+        #pullRefresh.loading .pull-label::after {
+            content: ' - memuat...';
+        }
+        #pullRefresh.loading .pull-spinner {
+            animation: pull-spin 0.9s linear infinite;
+        }
+        .pull-spinner {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid rgba(120, 200, 255, 0.35);
+            border-top-color: #7fd2ff;
+        }
+        @keyframes pull-spin {
+            to {
+                transform: rotate(360deg);
+            }
         }
 
         /* Ukuran lubang bingkai diatur --hole-w/--hole-h dari FRAME_LAYOUT */
@@ -1191,7 +1245,7 @@
             justify-content: center;
             background: linear-gradient(160deg, rgba(32, 48, 72, 0.96), rgba(10, 15, 24, 0.98));
             color: #9fd8ff;
-            font-size: min(14vmin, 96px);
+            font-size: calc(var(--big-photo-size, min(78vmin, 620px)) * 0.16);
             font-weight: 800;
             text-transform: uppercase;
             text-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
@@ -1227,6 +1281,10 @@
     <button id="settingsButton" type="button" aria-label="Pengaturan" title="Pengaturan">&#9881;</button>
     <div id="status"></div>
     <div id="viewers"></div>
+    <div id="pullRefresh" aria-hidden="true">
+        <span class="pull-spinner"></span>
+        <span class="pull-label">Tarik untuk memuat ulang</span>
+    </div>
 
     <div class="big-photo" id="bigPhoto">
         <img class="big-photo-avatar" id="bigPhotoAvatar" alt="">
@@ -1664,17 +1722,15 @@
         const FLOAT_MIN_MS = 2600;
         const FLOAT_MAX_MS = 8000;
 
-        // Foto hadiah besar berkeliling layar lalu diikuti foto kecil seperti anak ayam
+        // Foto hadiah besar berkeliling layar sambil diiringi foto anak berbingkai
         const ORBIT_PERIOD_MS = 20000;
         const ORBIT_RAMP_MS = 1200;
-        const ORBIT_MARGIN = 16;
-        const ORBIT_RADIUS = 0.88;
+        const ORBIT_OVERSCAN = 0.94;   // pusat orbit: foto boleh menyembul lewat tepi layar
         const ORBIT_WOBBLE = 0.1;
-        const CHICK_COUNT = 10;
+        const CHICK_COUNT = 8;
         const CHICK_INTERVAL_MS = 240;
-        const CHICK_SPACING = 74;
-        const CHICK_LIFE_MS = 30000;
-        const TRAIL_MAX_DISTANCE = 1400;
+        const CHICK_TOTAL_MAX = 16;
+        const LIFE_MS = 30000;
 
         function randomPhotoPoint() {
             const maxX = Math.max(window.innerWidth - PHOTO_SIZE, 0);
@@ -1700,10 +1756,11 @@
         }
 
         // Titik orbit foto besar: elips mengelilingi tengah layar, radiusnya
-        // melebar dari 0 supaya foto mulai dari tengah tanpa melompat
-        function orbitOffset(elapsed, width, height, size) {
-            const radiusX = Math.max((width - size) / 2 - ORBIT_MARGIN, 0) * ORBIT_RADIUS;
-            const radiusY = Math.max((height - size) / 2 - ORBIT_MARGIN, 0) * ORBIT_RADIUS;
+        // melebar dari 0 supaya foto mulai dari tengah tanpa melompat. Radius
+        // sengaja sedikit melebihi setengah layar agar foto menyentuh tepi.
+        function orbitOffset(elapsed, width, height) {
+            const radiusX = (width / 2) * ORBIT_OVERSCAN;
+            const radiusY = (height / 2) * ORBIT_OVERSCAN;
             const ramp = Math.min(Math.max(elapsed / ORBIT_RAMP_MS, 0), 1);
             const grow = 1 - (1 - ramp) * (1 - ramp);
             const angle = (elapsed / ORBIT_PERIOD_MS) * Math.PI * 2 - Math.PI / 2;
@@ -1712,32 +1769,6 @@
                 x: Math.cos(angle) * radiusX * grow * wobble,
                 y: Math.sin(angle) * radiusY * grow * wobble
             };
-        }
-
-        // Titik pada jejak induk sejauh `distance` di belakang posisi terakhir
-        function trailPointAtDistance(trail, distance) {
-            if (!trail.length) {
-                return null;
-            }
-            const newest = trail[trail.length - 1];
-            const target = newest.distance - distance;
-            if (target <= trail[0].distance) {
-                return trail[0];
-            }
-            for (let i = trail.length - 1; i > 0; i -= 1) {
-                const before = trail[i - 1];
-                const after = trail[i];
-                if (before.distance <= target) {
-                    const span = after.distance - before.distance || 1;
-                    const ratio = (target - before.distance) / span;
-                    return {
-                        x: before.x + (after.x - before.x) * ratio,
-                        y: before.y + (after.y - before.y) * ratio,
-                        time: after.time
-                    };
-                }
-            }
-            return trail[0];
         }
 
         function readTranslate(element) {
@@ -1825,19 +1856,17 @@
         }
 
         // ---------- Arak-arakan foto pengirim hadiah ----------
-        // Satu pengirim = satu foto berbingkai. Bila pengirimnya lebih dari satu,
-        // foto tidak menumpuk di tengah: mereka berbaris dalam formasi yang
-        // berganti-ganti (spiral, kembang api, pusaran, gelombang, bintang).
+        // Satu pengirim = satu foto induk berbingkai, diiringi foto anak yang
+        // memakai bingkai sama dengan ukuran tepat separuh induk. Bila pengirim
+        // lebih dari satu, induk berbaris dalam formasi yang berganti-ganti dan
+        // tiap anak mengelilingi induknya sendiri seperti pecahan kembang api.
         const PARADE_MAX = 5;
-        const CHICK_TOTAL_MAX = 18;
-        const RELEASED_CHICK_LIFE_MS = 5000;
+        const BURST_MS = 3600;          // fase pecah lalu memudar sebelum hilang
         const FORMATION_MS = 9000;
         const FORMATION_BLEND_MS = 1600;
         const FORMATION_GLIDE_MS = 220;
         const PARADE_GAP = 0.92;
         const FORMATIONS = ['spiral', 'fireworks', 'vortex', 'wave', 'star'];
-        const BIG_PHOTO_SIZE_SOLO = 'min(78vmin, 620px)';
-        const BIG_PHOTO_SIZE_PARADE = 'min(38vmin, 320px)';
 
         // Posisi ternormalisasi (-1..1) untuk pemain ke-`index` dari `count` pemain
         function formationPoint(shape, index, count, time) {
@@ -1900,7 +1929,7 @@
             };
         }
 
-        // Jaga jarak antar pemain supaya tidak ada yang bertumpuk
+        // Jaga jarak antar induk supaya tidak ada yang bertumpuk
         function separatePoints(points, minDistance) {
             for (let pass = 0; pass < 2; pass += 1) {
                 for (let i = 0; i < points.length; i += 1) {
@@ -1924,7 +1953,39 @@
             return points;
         }
 
-        // Jumlah foto kecil pengikut: 10 kalau sendirian, dibagi rata bila rame
+        // Posisi anak relatif terhadap induknya: tiap anak punya jari-jari,
+        // kecepatan putar, dan fase sendiri sehingga sebarannya tidak seragam
+        function childOrbitPoint(index, time, size) {
+            const seed = index * 2.399963;
+            const spin = 0.8 + (index % 4) * 0.22;
+            const angle = (time / 1000) * spin + seed;
+            const pulse = 0.55 + 0.45 * Math.sin(time / 1700 + seed * 1.7);
+            const radius = size * (0.7 + 0.3 * pulse);
+            return {
+                x: Math.cos(angle) * radius,
+                y: Math.sin(angle) * radius * 0.72
+            };
+        }
+
+        // 0 saat tenang, naik ke 1 saat fase pecah menjelang hilang
+        function burstProgress(age, lifeMs, burstMs) {
+            if (burstMs <= 0) {
+                return 0;
+            }
+            return Math.min(Math.max((age - (lifeMs - burstMs)) / burstMs, 0), 1);
+        }
+
+        // Seberapa jauh barisan mekar saat pecah
+        function burstSpread(progress) {
+            return 1 + 3.6 * progress * progress;
+        }
+
+        // Anak memudar satu per satu: yang paling belakang hilang lebih dulu
+        function childFade(burst, order) {
+            return Math.max(0, Math.min(1, (1 - burst) * 2.4 - order * 0.16));
+        }
+
+        // Jumlah foto anak: 10 kalau sendirian, dibagi rata bila rame
         function chickTargetFor(count) {
             if (count <= 1) {
                 return CHICK_COUNT;
@@ -1936,17 +1997,6 @@
         let paradeRaf = null;
         let paradeStartedAt = 0;
 
-        function clampToScreen(value, limit) {
-            return Math.min(Math.max(value, 0), Math.max(limit, 0));
-        }
-
-        function updateParadeSize() {
-            document.documentElement.style.setProperty(
-                '--big-photo-size',
-                parade.length > 1 ? BIG_PHOTO_SIZE_PARADE : BIG_PHOTO_SIZE_SOLO
-            );
-        }
-
         function buildDancerElement() {
             const element = bigPhotoTemplate.cloneNode(true);
             element.removeAttribute('id');
@@ -1956,112 +2006,22 @@
             return element;
         }
 
-        function releaseChick(dancer, chick) {
-            if (typeof chick.stop === 'function') {
-                chick.stop();
-            }
-            clearTimeout(chick.lifeTimer);
-            chick.element.style.opacity = 0;
-            setTimeout(() => chick.element.remove(), 1000);
-            const index = dancer.chicks.indexOf(chick);
-            if (index !== -1) {
-                dancer.chicks.splice(index, 1);
-            }
-        }
-
-        // Foto kecil menempel di jejak induknya sendiri, bukan di tengah layar
-        function moveChicks(dancer) {
-            dancer.chicks.forEach((chick, index) => {
-                const point = trailPointAtDistance(dancer.trail, (index + 1) * CHICK_SPACING);
-                if (!point) {
-                    return;
-                }
-                const x = clampToScreen(point.x - PHOTO_SIZE / 2, window.innerWidth - PHOTO_SIZE);
-                const y = clampToScreen(point.y - PHOTO_SIZE / 2, window.innerHeight - PHOTO_SIZE);
-                chick.element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-            });
-        }
-
-        function addChick(dancer, pictureUrl, userName) {
-            const element = pictureUrl ? document.createElement('img') : makePlaceholderAvatar(userName);
-
-            if (pictureUrl) {
-                element.alt = userName || '';
-                element.classList.add('floating-photo');
-                element.addEventListener('error', () => {
-                    const chick = dancer.chicks.find((item) => item.element === element);
-                    const replacement = makePlaceholderAvatar(userName);
-                    if (chick) {
-                        chick.element = replacement;
-                    }
-                    element.replaceWith(replacement);
-                });
-                element.src = pictureUrl;
-            }
-
-            document.body.appendChild(element);
-
-            const start = dancer.trail.length
-                ? dancer.trail[dancer.trail.length - 1]
-                : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-            const x = clampToScreen(start.x - PHOTO_SIZE / 2, window.innerWidth - PHOTO_SIZE);
-            const y = clampToScreen(start.y - PHOTO_SIZE / 2, window.innerHeight - PHOTO_SIZE);
-            element.style.transition = 'none';
-            element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-            void element.offsetWidth;
-            element.classList.add('ready');
-
-            const chick = { element, lifeTimer: null, stop: null };
-            chick.lifeTimer = setTimeout(() => releaseChick(dancer, chick), CHICK_LIFE_MS);
-            dancer.chicks.push(chick);
-            const limit = chickTargetFor(parade.length);
-            while (dancer.chicks.length > limit) {
-                releaseChick(dancer, dancer.chicks[0]);
-            }
-        }
-
-        // Anak ayam lahir satu per satu mengikuti induk yang sedang berarak
-        function startChickLine(dancer, pictureUrl, userName) {
-            const total = chickTargetFor(parade.length);
-            for (let i = 0; i < total; i += 1) {
-                const timer = setTimeout(() => {
-                    if (!parade.includes(dancer)) {
-                        return;
-                    }
-                    addChick(dancer, pictureUrl, userName);
-                }, i * CHICK_INTERVAL_MS);
-                dancer.chickTimers.push(timer);
-            }
-        }
-
-        // Induk hilang: anak ayam lepas sebentar lalu memudar, layar tidak penuh
-        function releaseChickLine(dancer) {
-            dancer.chickTimers.forEach((timer) => clearTimeout(timer));
-            dancer.chickTimers.length = 0;
-            dancer.chicks.forEach((chick) => {
-                if (typeof chick.stop !== 'function') {
-                    chick.stop = startFloating(chick.element, { from: readTranslate(chick.element) });
-                }
-                clearTimeout(chick.lifeTimer);
-                chick.lifeTimer = setTimeout(() => releaseChick(dancer, chick), RELEASED_CHICK_LIFE_MS);
-            });
-        }
-
         function applyDancerLook(dancer, pictureUrl, userName, giftTier) {
             const tier = FRAME_IMAGES[giftTier] ? giftTier : 1;
             const hasPhoto = Boolean(pictureUrl);
             const { element, avatar, fallback, frame } = dancer;
 
+            // foto baru ditampilkan setelah gambarnya benar-benar siap, jadi lubang
+            // bingkai tidak pernah tampak hitam/kosong saat gambar masih dimuat
+            avatar.style.visibility = 'hidden';
             if (hasPhoto) {
-                avatar.style.visibility = 'visible';
                 avatar.src = pictureUrl;
             } else {
-                avatar.style.visibility = 'hidden';
                 avatar.removeAttribute('src');
             }
             avatar.alt = userName || '';
             fallback.textContent = avatarInitial(userName);
-            fallback.classList.toggle('show', !hasPhoto);
+            fallback.classList.add('show');
             frame.style.backgroundImage = `url(${FRAME_IMAGES[tier]})`;
             const layout = FRAME_LAYOUT[tier];
             element.style.setProperty('--hole-w', `${layout.w}%`);
@@ -2089,15 +2049,19 @@
                 userName: userName || '',
                 tier: 1,
                 bornAt: performance.now(),
+                lifeMs: LIFE_MS,
                 slot: parade.length,
                 still: Boolean(options.still),
                 pos: null,
                 posAt: 0,
-                trail: [],
                 chicks: [],
                 chickTimers: [],
                 lifeTimer: null
             };
+            dancer.avatar.addEventListener('load', () => {
+                dancer.avatar.style.visibility = 'visible';
+                dancer.fallback.classList.remove('show');
+            });
             dancer.avatar.addEventListener('error', () => {
                 dancer.avatar.style.visibility = 'hidden';
                 dancer.fallback.textContent = avatarInitial(dancer.userName);
@@ -2111,6 +2075,10 @@
             requestAnimationFrame(() => {
                 element.style.opacity = '1';
             });
+            setTimeout(() => {
+                element.style.transition = 'none';
+            }, 500);
+            dancer.size = element.offsetWidth || 0;
             parade.push(dancer);
             return dancer;
         }
@@ -2121,13 +2089,75 @@
                 parade.splice(index, 1);
             }
             clearTimeout(dancer.lifeTimer);
-            releaseChickLine(dancer);
-            dancer.element.style.transition = 'opacity 0.35s ease';
+            dancer.chickTimers.forEach((timer) => clearTimeout(timer));
+            dancer.chickTimers.length = 0;
+            dancer.chicks.forEach((chick) => {
+                chick.element.style.transition = 'opacity 0.45s ease';
+                chick.element.style.opacity = '0';
+                setTimeout(() => chick.element.remove(), 700);
+            });
+            dancer.chicks.length = 0;
+            dancer.element.style.transition = 'opacity 0.45s ease';
             dancer.element.style.opacity = '0';
-            setTimeout(() => dancer.element.remove(), 400);
-            updateParadeSize();
+            setTimeout(() => dancer.element.remove(), 700);
             if (!parade.length) {
                 stopParade();
+            }
+        }
+
+        // Foto anak: bingkai sama dengan induk, ukuran separuh (diatur .big-photo-child)
+        function addChick(dancer, pictureUrl, userName) {
+            const element = buildDancerElement();
+            element.classList.add('big-photo-child');
+            const chick = {
+                element,
+                avatar: element.querySelector('.big-photo-avatar'),
+                fallback: element.querySelector('.big-photo-fallback'),
+                frame: element.querySelector('.big-photo-frame'),
+                userName: dancer.userName,
+                tier: dancer.tier
+            };
+            chick.avatar.addEventListener('load', () => {
+                chick.avatar.style.visibility = 'visible';
+                chick.fallback.classList.remove('show');
+            });
+            chick.avatar.addEventListener('error', () => {
+                chick.avatar.style.visibility = 'hidden';
+                chick.fallback.textContent = avatarInitial(chick.userName);
+                chick.fallback.classList.add('show');
+            });
+            applyDancerLook(chick, pictureUrl, dancer.userName, dancer.tier);
+            element.style.transition = 'opacity 0.45s ease';
+            element.style.opacity = '0';
+            element.classList.add('show');
+            requestAnimationFrame(() => {
+                element.style.opacity = '1';
+            });
+            setTimeout(() => {
+                element.style.transition = 'none';
+            }, 600);
+            dancer.chicks.push(chick);
+            const limit = chickTargetFor(parade.length);
+            while (dancer.chicks.length > limit) {
+                const oldest = dancer.chicks.shift();
+                oldest.element.style.transition = 'opacity 0.45s ease';
+                oldest.element.style.opacity = '0';
+                setTimeout(() => oldest.element.remove(), 600);
+            }
+            return chick;
+        }
+
+        // Anak lahir satu per satu mengikuti induk yang sedang berarak
+        function startChickLine(dancer, pictureUrl, userName) {
+            const total = chickTargetFor(parade.length);
+            for (let i = 0; i < total; i += 1) {
+                const timer = setTimeout(() => {
+                    if (!parade.includes(dancer)) {
+                        return;
+                    }
+                    addChick(dancer, pictureUrl, userName);
+                }, i * CHICK_INTERVAL_MS);
+                dancer.chickTimers.push(timer);
             }
         }
 
@@ -2135,67 +2165,62 @@
             const width = window.innerWidth;
             const height = window.innerHeight;
             const spots = parade.map((dancer) => {
-                const size = dancer.element.offsetWidth || 0;
+                const size = dancer.size || 0;
                 if (dancer.still) {
                     return { x: width / 2, y: height / 2, size };
                 }
                 const elapsed = now - dancer.bornAt;
                 if (parade.length === 1) {
-                    const offset = orbitOffset(elapsed, width, height, size);
+                    const offset = orbitOffset(elapsed, width, height);
                     return { x: width / 2 + offset.x, y: height / 2 + offset.y, size };
                 }
-                const radiusX = Math.max((width - size) / 2 - ORBIT_MARGIN, 0);
-                const radiusY = Math.max((height - size) / 2 - ORBIT_MARGIN, 0);
                 const point = formationAt(now - paradeStartedAt, dancer.slot, parade.length);
                 const ramp = Math.min(Math.max(elapsed / ORBIT_RAMP_MS, 0), 1);
                 const grow = 1 - (1 - ramp) * (1 - ramp);
                 return {
-                    x: width / 2 + point.x * radiusX * grow,
-                    y: height / 2 + point.y * radiusY * grow,
+                    x: width / 2 + point.x * (width / 2) * grow,
+                    y: height / 2 + point.y * (height / 2) * grow,
                     size
                 };
             });
 
-            const widest = parade.reduce((max, dancer) => Math.max(max, dancer.element.offsetWidth || 0), 0);
+            const widest = parade.reduce((max, dancer) => Math.max(max, dancer.size || 0), 0);
             separatePoints(spots, widest * PARADE_GAP);
 
             parade.forEach((dancer, index) => {
                 dancer.slot = index;
                 const spot = spots[index];
-                const half = spot.size / 2;
-                const targetX = clampToScreen(spot.x, width - half);
-                const targetY = clampToScreen(spot.y, height - half);
-                // geser halus: pergantian formasi atau jumlah pemain tidak membuat foto melompat
+                // tanpa clamp: induk boleh menyembul keluar tepi layar
                 if (!dancer.pos || dancer.still) {
-                    dancer.pos = { x: targetX, y: targetY };
+                    dancer.pos = { x: spot.x, y: spot.y };
                 } else {
                     const glide = 1 - Math.exp(-(now - (dancer.posAt || now)) / FORMATION_GLIDE_MS);
-                    dancer.pos.x += (targetX - dancer.pos.x) * glide;
-                    dancer.pos.y += (targetY - dancer.pos.y) * glide;
+                    dancer.pos.x += (spot.x - dancer.pos.x) * glide;
+                    dancer.pos.y += (spot.y - dancer.pos.y) * glide;
                 }
                 dancer.posAt = now;
                 const x = dancer.pos.x;
                 const y = dancer.pos.y;
-                const left = Math.max(x, half) - width / 2;
-                const top = Math.max(y, half) - height / 2;
+                const burst = dancer.still ? 0 : burstProgress(now - dancer.bornAt, dancer.lifeMs, BURST_MS);
+                const left = x - width / 2;
+                const top = y - height / 2;
                 dancer.element.style.transform =
                     `translate(calc(-50% + ${left.toFixed(1)}px), calc(-50% + ${top.toFixed(1)}px)) scale(1)`;
-                if (dancer.still) {
-                    return;
+                if (!dancer.still) {
+                    dancer.element.style.opacity = Math.max(0, 1 - burst * 1.35).toFixed(3);
                 }
-                const previous = dancer.trail[dancer.trail.length - 1];
-                const point = { x, y, time: now, distance: 0 };
-                if (previous) {
-                    point.distance = previous.distance + Math.hypot(point.x - previous.x, point.y - previous.y);
-                }
-                dancer.trail.push(point);
-                while (
-                    dancer.trail.length > 1 &&
-                    point.distance - dancer.trail[0].distance > TRAIL_MAX_DISTANCE
-                ) {
-                    dancer.trail.shift();
-                }
-                moveChicks(dancer);
+
+                const spread = burstSpread(burst);
+                dancer.chicks.forEach((chick, order) => {
+                    const point = childOrbitPoint(order, now - dancer.bornAt, spot.size);
+                    const chickLeft = x + point.x * spread - width / 2;
+                    const chickTop = y + point.y * spread - height / 2;
+                    chick.element.style.transform =
+                        `translate(calc(-50% + ${chickLeft.toFixed(1)}px), calc(-50% + ${chickTop.toFixed(1)}px)) scale(1)`;
+                    if (!dancer.still) {
+                        chick.element.style.opacity = childFade(burst, order).toFixed(3);
+                    }
+                });
             });
         }
 
@@ -2256,8 +2281,11 @@
                 applyDancerLook(existing, pictureUrl || existing.avatar.src, userName, giftTier);
                 existing.element.style.opacity = '1';
                 clearTimeout(existing.lifeTimer);
+                // perpanjang umur tanpa mengulang fase supaya barisan tidak melompat
+                const age = performance.now() - existing.bornAt;
+                existing.lifeMs = Math.max(existing.lifeMs, age + LIFE_MS);
                 if (!options.stay) {
-                    existing.lifeTimer = setTimeout(() => removeDancer(existing), 30000);
+                    existing.lifeTimer = setTimeout(() => removeDancer(existing), existing.lifeMs - age);
                 }
                 return existing;
             }
@@ -2265,7 +2293,6 @@
                 removeDancer(parade[0]);
             }
             const dancer = createDancer(pictureUrl, userName, giftTier, options);
-            updateParadeSize();
             startParade();
             if (!dancer.still) {
                 setTimeout(() => {
@@ -2275,7 +2302,7 @@
                 }, 520);
             }
             if (!options.stay) {
-                dancer.lifeTimer = setTimeout(() => removeDancer(dancer), 30000);
+                dancer.lifeTimer = setTimeout(() => removeDancer(dancer), dancer.lifeMs);
             }
             return dancer;
         }
@@ -2312,6 +2339,80 @@
                 }, i * 600);
             }
         }
+
+        // ---------- Tarik ke bawah untuk memuat ulang halaman ----------
+        const pullRefresh = document.getElementById('pullRefresh');
+        const PULL_TRIGGER = 96;
+        const PULL_MAX = 150;
+        let pullStart = null;
+        let pullDistance = 0;
+        let pullActive = false;
+        let pullLoading = false;
+
+        function resetPull() {
+            pullStart = null;
+            pullActive = false;
+            pullDistance = 0;
+            if (!pullLoading) {
+                pullRefresh.classList.remove('pulling', 'ready');
+                pullRefresh.style.transform = '';
+            }
+        }
+
+        window.addEventListener('pointerdown', (event) => {
+            if (pullLoading || window.scrollY > 0) {
+                return;
+            }
+            if (typeof event.button === 'number' && event.button !== 0) {
+                return;
+            }
+            if (event.target instanceof Element && event.target.closest('button, input, select, textarea, a')) {
+                return;
+            }
+            pullStart = { x: event.clientX, y: event.clientY };
+            pullDistance = 0;
+            pullActive = false;
+        });
+
+        window.addEventListener('pointermove', (event) => {
+            if (!pullStart || pullLoading) {
+                return;
+            }
+            const dy = event.clientY - pullStart.y;
+            const dx = Math.abs(event.clientX - pullStart.x);
+            if (!pullActive) {
+                if (dy < 14 || dy < dx) {
+                    return;
+                }
+                pullActive = true;
+                pullRefresh.classList.add('pulling');
+            }
+            pullDistance = Math.min(Math.max(dy * 0.55, 0), PULL_MAX);
+            pullRefresh.style.transform = `translate(-50%, ${(pullDistance - 80).toFixed(1)}px)`;
+            pullRefresh.classList.toggle('ready', pullDistance >= PULL_TRIGGER);
+        });
+
+        window.addEventListener('pointerup', () => {
+            if (!pullStart) {
+                return;
+            }
+            const triggered = pullActive && pullDistance >= PULL_TRIGGER;
+            pullStart = null;
+            pullActive = false;
+            if (!triggered) {
+                resetPull();
+                return;
+            }
+            pullLoading = true;
+            pullRefresh.classList.add('pulling', 'loading');
+            pullRefresh.classList.remove('ready');
+            pullRefresh.style.transform = 'translate(-50%, 0)';
+            setTimeout(() => {
+                window.location.reload();
+            }, 260);
+        });
+
+        window.addEventListener('pointercancel', resetPull);
 
         function notifySoundEnded() {
             if (currentSoundId === null) {
