@@ -79,13 +79,21 @@ Berkas `IMG_*.png` di root adalah berkas pribadi pengguna: sudah masuk `.gitigno
 - Tombol ⚙ kanan bawah harus tetap **polos**: tanpa background, border, bayangan, atau kotak kaca. Ukurannya kecil dan warnanya sengaja samar (`rgba(255,255,255,.3)`) supaya tidak mencolok di layar. Jangan "memperindah" tombol ini.
 - Blok `#status` tidak menampilkan info koneksi (`connecting`/`connected`). Hanya pesan error yang muncul, maksimal 8 detik, lalu hilang sendiri. Pesan "klik untuk mengaktifkan suara" tetap tampil sampai pengguna mengklik.
 
+## Titik henti responsif
+
+- `max-width: 420px` — popup setelan jadi selebar layar minus 28px, padding dirapatkan.
+- `max-height: 620px` — layar pendek (HP mendatar): popup dibatasi `calc(100% - 24px)` dan `.sp-actions` dibuat `sticky` di bawah, jadi tombol Hubungkan/Tutup selalu terlihat tanpa perlu menggulir.
+- `max-width: 380px` — judul/tab/input diperkecil agar tidak berdesakan.
+- Sudah diuji pada 360×640, 390×844, 640×360, 768×1024, 1366×768, dan 1920×1080 (popup terbuka maupun tertutup). Cara cepat memeriksa: buka `index.html` di dalam `<iframe>` dengan ukuran tetap — media query mengikuti ukuran iframe, bukan jendela browser.
+- Elemen HUD tidak bertumpuk di layar kecil: `#viewers` `bottom: 84px` di atas tombol ⛶ (`right: 78px; bottom: 20px`) dan ⚙ (`right: 20px; bottom: 20px`).
+
 ## Lapisan z-index
 
 Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol setelan 3000, overlay 3001, popup 3002). Jangan menaikkan z-index konten melebihi UI, popup setelan akan tertutup.
 
 ## Uji
 
-- `npm test` → `scripts/test-welcome.js` (23 kasus) dan `scripts/test-user-info.js` (8 kasus).
+- `npm test` → `scripts/test-welcome.js` (24 kasus), `scripts/test-user-info.js` (8 kasus), `scripts/test-tts.js` (16 kasus), `scripts/test-floating.js` (9 kasus).
 - Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).
 
 - `curl localhost:PORT/health` → `{status:'ok', sounds:n}`; rute tak dikenal → 404.

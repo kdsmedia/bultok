@@ -1029,6 +1029,34 @@
             .sp-btn-ghost { flex: 0 0 44%; }
         }
 
+        /* layar pendek (HP mode mendatar): tombol aksi menempel di bawah */
+        @media (max-height: 620px) {
+            #settingsPopup {
+                max-height: calc(100% - 24px);
+                border-radius: 20px;
+            }
+
+            .sp-header { padding: 14px 18px 10px; }
+            .sp-tabs { margin-top: 2px; }
+            .sp-body { padding: 0 18px; }
+            .sp-actions {
+                position: sticky;
+                bottom: 0;
+                padding: 14px 18px 14px;
+                background: linear-gradient(180deg, rgba(11, 15, 23, 0) 0%, rgba(11, 15, 23, 0.92) 32%);
+                backdrop-filter: blur(6px);
+            }
+            .sp-note { padding: 0 18px 12px; }
+        }
+
+        /* HP kecil: perkecil sedikit agar teks tidak berdesakan */
+        @media (max-width: 380px) {
+            .sp-title { font-size: 17px; }
+            .sp-sub { font-size: 11px; }
+            .sp-tab { font-size: 12px; padding: 7px 6px; }
+            .sp-field input { font-size: 14px; }
+        }
+
         #settingsPopup::-webkit-scrollbar {
             width: 10px;
         }
