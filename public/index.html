@@ -35,32 +35,64 @@
     }
 }
 
-        /* ---------- Tombol setelan (polos, sengaja samar) ---------- */
-        #settingsButton {
+        /* ---------- Tombol setelan & fullscreen (polos, sengaja samar) ---------- */
+        #settingsButton,
+        #fullscreenButton {
             position: fixed;
             bottom: 20px;
-            right: 20px;
             width: 50px;
             height: 50px;
             padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
             background: none;
             border: none;
             border-radius: 50%;
             color: rgba(255, 255, 255, 0.3);
             font-size: 24px;
-            line-height: 50px;
+            line-height: 1;
             text-align: center;
             cursor: pointer;
             transition: color 0.2s ease, transform 0.2s ease;
             z-index: 3000;
         }
 
-        #settingsButton:hover {
+        #settingsButton {
+            right: 20px;
+        }
+
+        #fullscreenButton {
+            right: 78px;
+        }
+
+        #fullscreenButton svg {
+            width: 22px;
+            height: 22px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        #fullscreenButton .fs-exit,
+        body.is-fullscreen #fullscreenButton .fs-enter {
+            display: none;
+        }
+
+        body.is-fullscreen #fullscreenButton .fs-exit {
+            display: inline;
+        }
+
+        #settingsButton:hover,
+        #fullscreenButton:hover {
             color: rgba(255, 255, 255, 0.9);
             transform: scale(1.06);
         }
 
-        #settingsButton:active {
+        #settingsButton:active,
+        #fullscreenButton:active {
             transform: scale(0.95);
         }
 
@@ -959,6 +991,7 @@
             #settingsPopup,
             #overlay,
             #settingsButton,
+            #fullscreenButton,
             .sp-btn,
             .sp-thumb,
             .sp-field {
@@ -1130,8 +1163,14 @@
     </style>
 </head>
 <body>
-    <!-- Settings Button -->
-    <button id="settingsButton">&#9881;</button>
+    <!-- Settings & Fullscreen -->
+    <button id="fullscreenButton" type="button" aria-label="Layar penuh" title="Layar penuh (F)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="fs-enter" d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" />
+            <path class="fs-exit" d="M9 4v4a1 1 0 0 1-1 1H4M15 4v4a1 1 0 0 0 1 1h4M9 20v-4a1 1 0 0 0-1-1H4M15 20v-4a1 1 0 0 1 1-1h4" />
+        </svg>
+    </button>
+    <button id="settingsButton" type="button" aria-label="Pengaturan" title="Pengaturan">&#9881;</button>
     <div id="status"></div>
     <div id="viewers"></div>
 
@@ -1355,6 +1394,8 @@
             <button type="button" class="sp-btn sp-btn-primary" id="connectButton">Hubungkan</button>
             <button type="button" class="sp-btn sp-btn-ghost" id="closeButton">Tutup</button>
         </div>
+
+        <p class="sp-note">Tekan <b>F</b> atau klik tombol di pojok kanan bawah untuk layar penuh.</p>
     </div>
 
     <script src="welcome.js?v=6"></script>
@@ -1694,6 +1735,47 @@
             usernameField.classList.remove('shake');
         }
 
+        const fullscreenButton = document.getElementById('fullscreenButton');
+
+        function fullscreenElement() {
+            return document.fullscreenElement || document.webkitFullscreenElement || null;
+        }
+
+        function syncFullscreenButton() {
+            const active = Boolean(fullscreenElement());
+            document.body.classList.toggle('is-fullscreen', active);
+            fullscreenButton.title = active ? 'Keluar layar penuh (F)' : 'Layar penuh (F)';
+            fullscreenButton.setAttribute('aria-label', fullscreenButton.title);
+        }
+
+        function toggleFullscreen() {
+            if (fullscreenElement()) {
+                const exit = document.exitFullscreen || document.webkitExitFullscreen;
+                if (exit) {
+                    const result = exit.call(document);
+                    if (result && result.catch) {
+                        result.catch(() => {});
+                    }
+                }
+                return;
+            }
+            const root = document.documentElement;
+            const request = root.requestFullscreen || root.webkitRequestFullscreen;
+            if (!request) {
+                setStatus('Browser ini tidak mendukung layar penuh');
+                return;
+            }
+            const result = request.call(root);
+            if (result && result.catch) {
+                result.catch(() => setStatus('Layar penuh ditolak browser'));
+            }
+        }
+
+        fullscreenButton.addEventListener('click', toggleFullscreen);
+        document.addEventListener('fullscreenchange', syncFullscreenButton);
+        document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+        syncFullscreenButton();
+
         document.getElementById('settingsButton').addEventListener('click', openSettings);
         document.getElementById('closeButton').addEventListener('click', closeSettings);
         document.getElementById('closeButtonTop').addEventListener('click', closeSettings);
@@ -1701,6 +1783,12 @@
         document.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {
                 closeSettings();
+                return;
+            }
+            const typing = event.target && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName);
+            if (!typing && !event.ctrlKey && !event.metaKey && !event.altKey && (event.key === 'f' || event.key === 'F')) {
+                event.preventDefault();
+                toggleFullscreen();
             }
         });
 
