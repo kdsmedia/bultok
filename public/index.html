@@ -424,6 +424,25 @@
             bigPhotoTimer = setTimeout(hideBigPhoto, 30000);
         }
 
+        // Pratinjau bingkai tanpa live: buka halaman dengan ?demo=1 lalu tekan 1..5,
+        // atau langsung ?demo=3 untuk menampilkan VIP 3.
+        const demoParam = new URLSearchParams(window.location.search).get('demo');
+        if (demoParam !== null) {
+            const previewFrame = (tier) => {
+                showBigPhoto('demo-avatar.png', `Pratinjau VIP ${tier}`, tier);
+                clearTimeout(bigPhotoTimer);
+            };
+            document.addEventListener('keydown', (event) => {
+                const tier = Number(event.key);
+                if (FRAME_IMAGES[tier]) {
+                    previewFrame(tier);
+                }
+            });
+            if (FRAME_IMAGES[demoParam]) {
+                previewFrame(demoParam);
+            }
+        }
+
         function notifySoundEnded() {
             if (currentSoundId === null) {
                 return;
