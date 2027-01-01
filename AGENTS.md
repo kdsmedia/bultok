@@ -52,6 +52,7 @@ Alur: `memberJoin` → `welcome.greet(user)` → ambil nama tampilan → ambil k
 - Antrean: `greet()` hanya menaruh pekerjaan di antrean (`maxQueue`, default 6, maksimal 30); pemrosesan serial dengan `chatGapMs` (1200 ms) agar chat tidak dianggap spam. `delay` hanya berlaku untuk sambutan pertama saat antrean kosong.
 - Deduplikasi event ganda: `duplicateWindowMs` (4000 ms) per identitas akun.
 - TTS dua mesin: `browser` (SpeechSynthesis, mendukung pria/wanita, volume, kecepatan, nada) dan `server` (Google Translate TTS → `data/tts/<sha1>.mp3`, disajikan di `/tts/`). Klien otomatis pindah ke mesin `server` bila perangkat tidak punya suara TTS.
+- Gender suara: mesin `browser` memilih voice pria/wanita asli dan menurunkan/menaikkan `pitch` bila perangkat hanya punya satu jenis suara. Mesin `server` hanya punya satu suara (wanita), jadi pilihan pria memakai `playbackRate` lebih rendah + `preservesPitch = false` (nada lebih berat, tempo agak lambat). Suara pria asli hanya ada di mesin `browser`.
 - Suara tidak pernah masuk ke siaran dengan sendirinya: overlay harus ditangkap OBS dengan audio aktif (Browser Source → Control audio via OBS).
 - Statistik (`messagesSent`, `chatFailed`, `audioOk`, `audioFailed`, `ttsFail`, `rejoins`, `dropped`) dihitung di server; klien melaporkan hasil pemutaran lewat `speak-ended`.
 

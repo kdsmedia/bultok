@@ -117,11 +117,24 @@
         els.voiceName.innerHTML = options.join('');
         els.voiceName.value = currentSettings.voiceName || '';
         if (els.voiceNote) {
-            els.voiceNote.textContent =
-                pool.length > 0
-                    ? pool.length + ' suara tersedia di perangkat ini.'
-                    : 'Belum ada suara di perangkat. Pakai mesin server bila suara browser kosong.';
+            const engine = currentSettings.voiceEngine === 'server' ? 'server' : 'browser';
+            if (engine === 'server') {
+                els.voiceNote.textContent =
+                    'Mesin server hanya punya satu suara. Pria = nada lebih rendah (agak lebih lambat). Untuk suara pria asli, pakai mesin browser.';
+            } else if (pool.length > 0) {
+                els.voiceNote.textContent = pool.length + ' suara tersedia di perangkat ini.';
+            } else {
+                els.voiceNote.textContent =
+                    'Belum ada suara di perangkat. Pakai mesin server bila suara browser kosong.';
+            }
         }
+    }
+
+    function resolveGender(gender) {
+        if (gender === 'male' || gender === 'female') {
+            return gender;
+        }
+        return Math.random() < 0.5 ? 'male' : 'female';
     }
 
     function clamp(value, min, max, fallback) {
@@ -137,12 +150,15 @@
             const voice = item.voice || {};
             const volume = clamp(voice.volume, 0, 100, 100) / 100;
             const rate = clamp(voice.rate, 0.5, 2, 1);
-            const pitch = clamp(voice.pitch, 0, 2, 1);
-
+            let pitch = clamp(voice.pitch, 0, 2, 1);
+            const wanted = resolveGender(voice.gender);
             if (voice.engine === 'server' && voice.url) {
                 const audio = new Audio(voice.url);
                 audio.volume = volume;
-                audio.playbackRate = rate;
+                audio.preservesPitch = false;
+                audio.mozPreservesPitch = false;
+                audio.webkitPreservesPitch = false;
+                audio.playbackRate = clamp(rate * (wanted === 'male' ? 0.8 : 1.06), 0.25, 4);
                 speech.audio = audio;
                 audio.onended = function () {
                     resolve(true);
@@ -162,12 +178,18 @@
             }
 
             const utter = new SpeechSynthesisUtterance(item.text);
-            const chosen = pickVoice(voice.gender);
+            const chosen = pickVoice(wanted);
             if (chosen) {
                 utter.voice = chosen;
                 utter.lang = chosen.lang;
             } else {
                 utter.lang = 'id-ID';
+            }
+            const voiceGender = chosen ? detectGender(chosen) : 'unknown';
+            if (wanted === 'male' && voiceGender !== 'male') {
+                pitch = Math.max(0.4, pitch * 0.7);
+            } else if (wanted === 'female' && voiceGender === 'male') {
+                pitch = Math.min(1.9, pitch * 1.25);
             }
             utter.volume = volume;
             utter.rate = rate;
@@ -241,7 +263,7 @@
             setTimeout(function () {
                 bubble.remove();
             }, 420);
-        }, 6000);
+        }, 9000);
     }
 
     function renderHistory(items) {
@@ -368,6 +390,7 @@
         if (els.volumeValue) els.volumeValue.textContent = (currentSettings.volume != null ? currentSettings.volume : 100) + '%';
         if (els.rateValue) els.rateValue.textContent = Number(currentSettings.rate || 1).toFixed(1) + 'x';
         if (els.pitchValue) els.pitchValue.textContent = Number(currentSettings.pitch != null ? currentSettings.pitch : 1).toFixed(1);
+        renderVoiceOptions();
     }
 
     // Perangkat tanpa suara TTS (mis. OBS tanpa paket bahasa) otomatis memakai mesin server
