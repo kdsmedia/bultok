@@ -170,6 +170,46 @@ function createOrbitHarness() {
     return factory();
 }
 
+function createParadeHarness() {
+    const formations = /const FORMATIONS = \[([^\]]+)\];/.exec(html);
+    assert(formations, 'daftar FORMATIONS tidak ada');
+    const factory = new Function(
+        `
+        const FORMATION_MS = ${extractNumber('FORMATION_MS')};
+        const FORMATION_BLEND_MS = ${extractNumber('FORMATION_BLEND_MS')};
+        const CHICK_TOTAL_MAX = ${extractNumber('CHICK_TOTAL_MAX')};
+        const CHICK_COUNT = ${extractNumber('CHICK_COUNT')};
+        const FORMATIONS = [${formations[1]}];
+        ${extractFunction(html, 'formationPoint')}
+        ${extractFunction(html, 'formationAt')}
+        ${extractFunction(html, 'separatePoints')}
+        ${extractFunction(html, 'chickTargetFor')}
+        return {
+            formationPoint,
+            formationAt,
+            separatePoints,
+            chickTargetFor,
+            FORMATIONS,
+            FORMATION_MS,
+            FORMATION_BLEND_MS,
+            CHICK_TOTAL_MAX,
+            CHICK_COUNT
+        };
+        `
+    );
+    return factory();
+}
+
+function closestPair(points) {
+    let min = Infinity;
+    for (let i = 0; i < points.length; i += 1) {
+        for (let j = i + 1; j < points.length; j += 1) {
+            min = Math.min(min, Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y));
+        }
+    }
+    return min;
+}
+
 function parsePoint(transform) {
     const match = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(transform || '');
     assert(match, `transform tidak dikenali: ${transform}`);
@@ -381,6 +421,100 @@ async function run() {
         ];
         assert.deepStrictEqual(trailPointAtDistance(trail, 900), trail[0]);
         assert.strictEqual(trailPointAtDistance(trail, 0).x, 5);
+    });
+
+    await test('tiap pengirim dapat posisi sendiri, tidak menumpuk di tengah', () => {
+        const { formationPoint, FORMATIONS } = createParadeHarness();
+        for (const shape of FORMATIONS) {
+            for (let count = 2; count <= 5; count += 1) {
+                for (let time = 0; time <= 12000; time += 400) {
+                    const points = [];
+                    for (let index = 0; index < count; index += 1) {
+                        points.push(formationPoint(shape, index, count, time));
+                    }
+                    const gap = closestPair(points);
+                    assert(
+                        gap > 0.15,
+                        `formasi ${shape} (${count} pemain) menumpuk di t=${time}: jarak ${gap.toFixed(3)}`
+                    );
+                }
+            }
+        }
+    });
+
+    await test('formasi selalu di dalam layar', () => {
+        const { formationPoint, FORMATIONS } = createParadeHarness();
+        for (const shape of FORMATIONS) {
+            for (let count = 2; count <= 5; count += 1) {
+                for (let time = 0; time <= 20000; time += 250) {
+                    for (let index = 0; index < count; index += 1) {
+                        const point = formationPoint(shape, index, count, time);
+                        assert(
+                            Math.abs(point.x) <= 1.001 && Math.abs(point.y) <= 1.001,
+                            `formasi ${shape} keluar layar: ${point.x.toFixed(2)}, ${point.y.toFixed(2)}`
+                        );
+                    }
+                }
+            }
+        }
+    });
+
+    await test('bentuk formasi berganti-ganti sepanjang waktu', () => {
+        const { formationAt, FORMATIONS, FORMATION_MS } = createParadeHarness();
+        const seen = new Set();
+        for (let time = 0; time <= FORMATION_MS * FORMATIONS.length; time += 500) {
+            const point = formationAt(time, 0, 3);
+            seen.add(`${point.x.toFixed(2)},${point.y.toFixed(2)}`);
+        }
+        assert(seen.size > 30, `gerakan terlalu monoton: hanya ${seen.size} posisi berbeda`);
+    });
+
+    await test('pergantian formasi diblender tanpa lompatan', () => {
+        const { formationAt, formationPoint, FORMATIONS, FORMATION_MS, FORMATION_BLEND_MS } =
+            createParadeHarness();
+        for (let step = 1; step <= FORMATIONS.length; step += 1) {
+            const boundary = step * FORMATION_MS;
+            const before = formationAt(boundary - 16, 1, 3);
+            const after = formationAt(boundary + 16, 1, 3);
+            const jump = Math.hypot(after.x - before.x, after.y - before.y);
+            assert(jump < 0.1, `formasi melompat ${jump.toFixed(3)} saat berganti`);
+            const previous = FORMATIONS[(step - 1) % FORMATIONS.length];
+            const start = formationAt(boundary, 1, 3);
+            const expected = formationPoint(previous, 1, 3, boundary);
+            assert(
+                Math.hypot(start.x - expected.x, start.y - expected.y) < 0.001,
+                'awal blend tidak menyambung bentuk sebelumnya'
+            );
+            assert(FORMATION_BLEND_MS > 0, 'blend formasi tidak diaktifkan');
+        }
+    });
+
+    await test('pemain yang terlalu dekat didorong menjauh', () => {
+        const { separatePoints } = createParadeHarness();
+        const points = [
+            { x: 500, y: 400 },
+            { x: 505, y: 402 },
+            { x: 1200, y: 800 }
+        ];
+        separatePoints(points, 300);
+        assert(closestPair(points) >= 299, `masih menumpuk: ${closestPair(points).toFixed(1)}px`);
+        assert(Math.abs(points[2].x - 1200) < 0.001, 'pemain yang sudah berjauhan ikut tergeser');
+        const same = separatePoints([{ x: 10, y: 10 }, { x: 10, y: 10 }], 200);
+        assert(closestPair(same) >= 199, 'dua pemain di titik sama tidak dipisah');
+    });
+
+    await test('foto kecil dibagi rata saat pengirim rame', () => {
+        const { chickTargetFor, CHICK_COUNT, CHICK_TOTAL_MAX } = createParadeHarness();
+        assert.strictEqual(chickTargetFor(1), CHICK_COUNT, 'pengirim tunggal harus dapat 10 foto kecil');
+        let previous = Infinity;
+        for (let count = 2; count <= 5; count += 1) {
+            const share = chickTargetFor(count);
+            assert(share >= 3, `bagian foto kecil terlalu sedikit: ${share}`);
+            assert(share <= CHICK_COUNT, `bagian foto kecil melebihi batas: ${share}`);
+            assert(share <= previous, 'bagian foto kecil harus mengecil saat pengirim bertambah');
+            assert(share * count <= CHICK_TOTAL_MAX, `total foto kecil terlalu banyak: ${share * count}`);
+            previous = share;
+        }
     });
 
     console.log(`\n${passed} lulus, ${failed} gagal`);

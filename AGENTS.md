@@ -39,15 +39,19 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 | 200–999 | VIP 4 |
 | >= 1000 | VIP 5 |
 
-### Gerak foto hadiah (berkeliling + anak ayam)
+### Arak-arakan foto hadiah (satu pengirim = satu foto)
 
-Setelah 0,52 detik di tengah, foto besar berkeliling layar mengikuti elips (`orbitOffset`): radius tumbuh dari 0 selama `ORBIT_RAMP_MS` supaya tidak melompat, satu putaran `ORBIT_PERIOD_MS` (20 detik), dan selalu utuh di dalam layar. Selama berkeliling, 10 foto kecil lahir satu per satu tiap `CHICK_INTERVAL_MS` (240 ms) dengan ukuran default `PHOTO_SIZE` (80 px).
+Tiap hadiah final menambah satu pemain baru (`createDancer`), bukan menimpa foto sebelumnya. Pemain disimpan di array `parade` (maksimal `PARADE_MAX` = 5); kalau penuh, pemain terlama keluar lebih dulu. Semua pemain digerakkan satu loop rAF (`startParade` -> `stepParade`).
 
-Foto kecil mengikuti jejak induk: tiap frame posisi induk dicatat bersama jarak tempuhnya, lalu anak ke-n diletakkan `n * CHICK_SPACING` (74 px) di belakang sepanjang jalur (`trailPointAtDistance`). Karena berbasis jarak, barisan tetap rapi walau kecepatan induk berubah. Jejak dipangkas pada `TRAIL_MAX_DISTANCE`.
+- **Sendirian** (`parade.length === 1`): tetap memakai orbit elips lama (`orbitOffset`) — radius tumbuh dari 0 selama `ORBIT_RAMP_MS`, satu putaran `ORBIT_PERIOD_MS` (20 detik).
+- **Ramai** (2 pemain atau lebih): posisi diambil dari `formationAt`, yaitu bentuk formasi yang berganti tiap `FORMATION_MS` (9 detik) dan diblender selama `FORMATION_BLEND_MS` supaya tidak melompat. Bentuknya ada di `FORMATIONS`: `spiral` (jari-jari berbeda lalu berputar), `fireworks` (pancaran kembang api), `vortex` (melingkar berputar), `wave` (barisan arak-arakan naik-turun), `star` (sudut luar-dalam bintang).
+- **Tidak menumpuk**: `formationPoint` memberi tiap pemain slot berbeda, lalu `separatePoints` mendorong pemain yang lebih dekat dari `PARADE_GAP` (0,92 x lebar foto) supaya selalu ada jarak.
+- **Halus**: posisi tiap pemain dikejar dengan pelandaian `FORMATION_GLIDE_MS` (220 ms), jadi pergantian formasi atau perubahan jumlah pemain tidak membuat foto melompat.
+- Ukuran foto mengecil saat parade: `--big-photo-size` = `min(78vmin, 620px)` sendirian, `min(38vmin, 320px)` saat rame.
 
-Anak ayam hidup `CHICK_LIFE_MS` (30 detik, sama dengan foto melayang biasa) dan lahir berurutan, jadi menghilang satu per satu. Saat induk hilang, anak ayam lepas dan melanjutkan gerak acak sendiri (`releaseChickLine`) sampai waktunya habis.
+Foto kecil (anak ayam) menempel pada jejak induknya masing-masing: tiap frame posisi induk dicatat bersama jarak tempuhnya, lalu anak ke-n diletakkan `n * CHICK_SPACING` (74 px) di belakang sepanjang jalur (`trailPointAtDistance`). Jumlahnya dibagi rata oleh `chickTargetFor`: 10 saat sendirian, 9/6/4/3 saat 2/3/4/5 pemain (total maksimal `CHICK_TOTAL_MAX` = 18) dan lahir tiap `CHICK_INTERVAL_MS` (240 ms). Anak ayam hidup `CHICK_LIFE_MS`; saat induk hilang, ia lepas dan melayang sendiri lalu memudar setelah `RELEASED_CHICK_LIFE_MS` (5 detik) supaya layar tidak penuh.
 
-Pratinjau: `?demo=5` menampilkan bingkai diam di tengah, `?demo=5&gerak=1` menampilkan gerakan penuh (berkeliling + anak ayam).
+Pratinjau: `?demo=5` bingkai diam di tengah, `?demo=5&gerak=1` gerakan penuh, `?parade=4` empat pengirim sekaligus untuk melihat formasinya.
 
 Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar, hadiah `streakable === false`, atau tidak ada kabar lanjutan selama `GIFT_SETTLE_MS` (2,5 detik). Timer cadangan ini perlu karena TikTok sering tidak mengirim `repeatEnd`, dan tanpa timer foto pengirim tidak pernah muncul. Rangkaian hadiah yang sama hanya menghasilkan satu foto karena timer lama dibatalkan setiap kali hadiah berikutnya datang.
 
@@ -112,6 +116,7 @@ Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol 
 ## Uji
 
 - `npm test` → `scripts/test-welcome.js` (24 kasus), `scripts/test-user-info.js` (8 kasus), `scripts/test-tts.js` (16 kasus), `scripts/test-floating.js` (9 kasus), `scripts/test-gift.js` (3 kasus).
+- `scripts/test-floating.js` juga menguji mesin formasi: slot tiap pemain tidak menumpuk (`formationPoint`), tetap di dalam layar, pergantian bentuk diblender (`formationAt`), pendorong jarak (`separatePoints`), dan pembagian foto kecil (`chickTargetFor`).
 - `scripts/test-gift.js` menjalankan `server.js` sungguhan di port 45871 dengan konektor TikTok palsu (`require.cache`), lalu memeriksa pesan `big-photo`, `giftTier`, dan timer cadangan hadiah.
 - Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).
 
