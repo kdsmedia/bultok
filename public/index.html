@@ -35,50 +35,33 @@
     }
 }
 
-        /* ---------- Tombol setelan (3D) ---------- */
+        /* ---------- Tombol setelan (polos, sengaja samar) ---------- */
         #settingsButton {
             position: fixed;
-            bottom: 22px;
-            right: 22px;
-            width: 54px;
-            height: 54px;
-            display: grid;
-            place-items: center;
-            font-size: 23px;
-            line-height: 1;
-            color: #dbe6ff;
+            bottom: 20px;
+            right: 20px;
+            width: 50px;
+            height: 50px;
+            padding: 0;
+            background: none;
+            border: none;
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 24px;
+            line-height: 50px;
+            text-align: center;
             cursor: pointer;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 18px;
-            background:
-                radial-gradient(120% 120% at 30% 18%, rgba(255, 255, 255, 0.22), rgba(12, 17, 27, 0.94) 62%),
-                linear-gradient(180deg, #1b2334, #0b1018);
-            box-shadow:
-                0 14px 28px -12px rgba(0, 0, 0, 0.95),
-                0 4px 10px -6px rgba(0, 0, 0, 0.8),
-                inset 0 1px 0 rgba(255, 255, 255, 0.28),
-                inset 0 -4px 10px rgba(0, 0, 0, 0.65);
-            backdrop-filter: blur(10px);
-            transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.3), box-shadow 0.22s, color 0.22s;
+            transition: color 0.2s ease, transform 0.2s ease;
             z-index: 3000;
         }
 
         #settingsButton:hover {
-            color: #7ff0ff;
-            transform: translateY(-3px) rotate(38deg);
-            box-shadow:
-                0 20px 34px -14px rgba(0, 0, 0, 1),
-                0 0 0 6px rgba(53, 214, 255, 0.1),
-                0 0 26px -6px rgba(53, 214, 255, 0.55),
-                inset 0 1px 0 rgba(255, 255, 255, 0.32),
-                inset 0 -4px 10px rgba(0, 0, 0, 0.6);
+            color: rgba(255, 255, 255, 0.9);
+            transform: scale(1.06);
         }
 
         #settingsButton:active {
-            transform: translateY(1px) rotate(38deg) scale(0.95);
-            box-shadow:
-                0 6px 12px -8px rgba(0, 0, 0, 1),
-                inset 0 3px 10px rgba(0, 0, 0, 0.7);
+            transform: scale(0.95);
         }
 
         /* ---------- Latar gelap + blur ---------- */
@@ -519,12 +502,24 @@
             left: 20px;
             bottom: 20px;
             max-width: 60vw;
-            padding: 10px 14px;
-            border-radius: 8px;
-            background-color: rgba(0, 0, 0, 0.6);
-            color: #fff;
+            padding: 10px 15px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: linear-gradient(180deg, rgba(18, 24, 36, 0.88), rgba(8, 11, 18, 0.92));
+            color: #eaf0ff;
             font-size: 14px;
+            box-shadow: 0 12px 24px -14px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            opacity: 0;
+            transform: translateY(8px);
+            pointer-events: none;
+            transition: opacity 0.35s ease, transform 0.35s ease;
             z-index: 1000;
+        }
+
+        #status.show {
+            opacity: 1;
+            transform: translateY(0);
         }
 
         #viewers {
@@ -548,18 +543,9 @@
         }
 
         #status.error {
-            background-color: rgba(200, 0, 0, 0.75);
-        }
-
-        #overlay {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.5);
-            z-index: 3001;
+            border-color: rgba(255, 107, 107, 0.45);
+            background: linear-gradient(180deg, rgba(120, 22, 22, 0.9), rgba(70, 10, 10, 0.94));
+            box-shadow: 0 12px 24px -14px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.12);
         }
 
         .floating-photo {
@@ -692,6 +678,7 @@
         const socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
         let ws = null;
         let reconnectTimer = null;
+        let reconnectNoticeShown = false;
         let lastUsername = localStorage.getItem('bultok:username') || null;
 
         const audio = new Audio();
@@ -704,10 +691,23 @@
             }
         }
 
-        function setStatus(text, isError) {
+        let statusTimer = null;
+
+        function setStatus(text, isError, sticky) {
             const el = document.getElementById('status');
+            clearTimeout(statusTimer);
             el.textContent = text || '';
             el.classList.toggle('error', Boolean(isError));
+
+            if (!text) {
+                el.classList.remove('show');
+                return;
+            }
+
+            el.classList.add('show');
+            if (!sticky) {
+                statusTimer = setTimeout(() => el.classList.remove('show'), isError ? 8000 : 4000);
+            }
         }
 
         function connectSocket() {
@@ -715,13 +715,18 @@
 
             ws.onopen = () => {
                 console.log('WebSocket connection established.');
+                reconnectNoticeShown = false;
                 if (lastUsername) {
                     sendMessage({ type: 'connect', username: lastUsername });
                 }
             };
 
             ws.onclose = () => {
-                setStatus('Koneksi ke server terputus, mencoba menghubungkan ulang...', true);
+                // cukup sekali per gangguan, agar tidak menutupi overlay terus-menerus
+                if (!reconnectNoticeShown) {
+                    reconnectNoticeShown = true;
+                    setStatus('Koneksi ke server terputus, mencoba menghubungkan ulang...', true);
+                }
                 clearTimeout(reconnectTimer);
                 reconnectTimer = setTimeout(connectSocket, 3000);
             };
@@ -776,10 +781,9 @@
         function handleStatus(data) {
             switch (data.state) {
                 case 'connecting':
-                    setStatus(`Menghubungkan ke live @${data.username}...`);
-                    break;
                 case 'connected':
-                    setStatus(`Terhubung ke live @${data.username}`);
+                    // info koneksi sengaja tidak ditampilkan agar overlay tetap bersih
+                    setStatus('');
                     break;
                 case 'ended':
                 case 'error':
@@ -908,7 +912,7 @@
             audio.play().catch(() => {
                 // Autoplay diblokir browser sampai ada interaksi pengguna
                 pendingSound = { soundPath, soundId };
-                setStatus('Klik di halaman sekali untuk mengaktifkan suara.');
+                setStatus('Klik di halaman sekali untuk mengaktifkan suara.', false, true);
             });
         }
 
@@ -924,6 +928,7 @@
             }
             const { soundPath, soundId } = pendingSound;
             pendingSound = null;
+            setStatus('');
             playSound(soundPath, soundId);
         });
 

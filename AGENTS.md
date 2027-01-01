@@ -45,6 +45,11 @@ Markup memakai kelas `.sp-*` (header, badge, field, switch, tombol) dengan tema 
 
 Berkas `IMG_*.png` di root adalah berkas pribadi pengguna: sudah masuk `.gitignore`, jangan di-commit, jangan disalin ke `public/`, jangan diunggah.
 
+## Aturan tampilan yang tidak boleh diubah
+
+- Tombol ⚙ kanan bawah harus tetap **polos**: tanpa background, border, bayangan, atau kotak kaca. Ukurannya kecil dan warnanya sengaja samar (`rgba(255,255,255,.3)`) supaya tidak mencolok di layar. Jangan "memperindah" tombol ini.
+- Blok `#status` tidak menampilkan info koneksi (`connecting`/`connected`). Hanya pesan error yang muncul, maksimal 8 detik, lalu hilang sendiri. Pesan "klik untuk mengaktifkan suara" tetap tampil sampai pengguna mengklik.
+
 ## Lapisan z-index
 
 Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol setelan 3000, overlay 3001, popup 3002). Jangan menaikkan z-index konten melebihi UI, popup setelan akan tertutup.
