@@ -225,8 +225,8 @@
             flex: none;
             display: flex;
             align-items: center;
-            gap: 7px;
-            padding: 5px 10px 5px 8px;
+            gap: 6px;
+            padding: 6px 9px;
             border-radius: 999px;
             border: 1px solid rgba(255, 255, 255, 0.09);
             background: rgba(255, 255, 255, 0.03);
@@ -258,22 +258,6 @@
         @keyframes ledBlink {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.25; }
-        }
-
-        .sp-live-text {
-            font-size: 11px;
-            font-weight: 600;
-            letter-spacing: 0.2px;
-            color: #8b97b0;
-            white-space: nowrap;
-        }
-
-        .sp-live.connected .sp-live-text {
-            color: #6ff0a8;
-        }
-
-        .sp-live.down .sp-live-text {
-            color: #ff9a9a;
         }
 
         .sp-close {
@@ -1135,7 +1119,15 @@
             box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
             pointer-events: none;
             z-index: 1000;
-            transition: transform 5s ease-in-out, opacity 1s ease-in-out;
+            top: 0;
+            left: 0;
+            opacity: 0;
+            will-change: transform, opacity;
+            transition: opacity 0.6s ease;
+        }
+
+        .floating-photo.ready {
+            opacity: 1;
         }
 
         /* Foto pengirim gift memakai bingkai VIP sesuai nilai hadiah */
@@ -1264,7 +1256,6 @@
             <div class="sp-live" id="liveIndicator">
                 <span class="sp-led green" id="ledLive" title="Hijau: live terhubung"></span>
                 <span class="sp-led red on" id="ledDown" title="Merah: live terputus"></span>
-                <span class="sp-live-text" id="liveStatusText">Belum terhubung</span>
             </div>
             <button type="button" class="sp-close" id="closeButtonTop" aria-label="Tutup pengaturan">&#10005;</button>
         </div>
@@ -1607,7 +1598,6 @@
         const liveIndicator = document.getElementById('liveIndicator');
         const ledLive = document.getElementById('ledLive');
         const ledDown = document.getElementById('ledDown');
-        const liveStatusText = document.getElementById('liveStatusText');
 
         function setLiveIndicator(state, data) {
             const username = (data && data.username) || lastUsername || '';
@@ -1623,21 +1613,18 @@
             ledDown.classList.toggle('on', !connected);
             ledDown.classList.toggle('pending', pending);
 
-            let short;
+            let detail;
             if (connected) {
-                short = 'Terhubung';
+                detail = 'terhubung';
             } else if (pending) {
-                const attempt = data && data.attempt ? ` (${data.attempt})` : '';
-                short = `${state === 'reconnecting' ? 'Ulang' : 'Sambung'}${attempt}`;
+                const attempt = data && data.attempt ? ` — percobaan ${data.attempt}` : '';
+                detail = `menyambung${attempt}`;
             } else if (state === 'ended') {
-                short = 'Berakhir';
+                detail = 'live berakhir';
             } else {
-                short = 'Terputus';
+                detail = 'terputus';
             }
-            liveStatusText.textContent = short;
-            liveIndicator.title = connected
-                ? `Live ${label} terhubung`
-                : `Live ${label}: ${short.toLowerCase()}`;
+            liveIndicator.title = `Live ${label} ${detail}`;
         }
 
         function handleStatus(data) {
@@ -1670,13 +1657,82 @@
         const floatingPhotos = [];
 
         function removeFloatingPhoto(photo) {
-            clearInterval(photo.timer);
+            if (typeof photo.stop === 'function') {
+                photo.stop();
+            }
+            clearTimeout(photo.lifeTimer);
             photo.element.style.opacity = 0;
             setTimeout(() => photo.element.remove(), 1000);
             const index = floatingPhotos.indexOf(photo);
             if (index !== -1) {
                 floatingPhotos.splice(index, 1);
             }
+        }
+
+        const PHOTO_SIZE = 80;
+        const FLOAT_MIN_MS = 2600;
+        const FLOAT_MAX_MS = 8000;
+
+        function randomPhotoPoint() {
+            const maxX = Math.max(window.innerWidth - PHOTO_SIZE, 0);
+            const maxY = Math.max(window.innerHeight - PHOTO_SIZE, 0);
+            return { x: Math.random() * maxX, y: Math.random() * maxY };
+        }
+
+        // pilih titik jauh dari posisi sekarang supaya foto benar-benar berpindah
+        function pickNextPhotoPoint(current) {
+            const span = Math.min(window.innerWidth, window.innerHeight);
+            let best = null;
+            for (let i = 0; i < 8; i += 1) {
+                const candidate = randomPhotoPoint();
+                const distance = Math.hypot(candidate.x - current.x, candidate.y - current.y);
+                if (!best || distance > best.distance) {
+                    best = { x: candidate.x, y: candidate.y, distance };
+                }
+                if (distance > span * 0.35) {
+                    break;
+                }
+            }
+            return best;
+        }
+
+        function readTranslate(element) {
+            const match = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(element.style.transform || '');
+            return match ? { x: Number(match[1]), y: Number(match[2]) } : { x: 0, y: 0 };
+        }
+
+        function startFloating(element, options = {}) {
+            const start = options.from || randomPhotoPoint();
+            const point = { x: start.x, y: start.y };
+
+            element.style.transition = 'none';
+            element.style.transform = `translate3d(${point.x}px, ${point.y}px, 0)`;
+            void element.offsetWidth;
+            element.classList.add('ready');
+
+            let timer = null;
+            let stopped = false;
+
+            const step = () => {
+                if (stopped || !element.isConnected) {
+                    return;
+                }
+                const target = pickNextPhotoPoint(point);
+                const duration = Math.min(Math.max(target.distance * 11, FLOAT_MIN_MS), FLOAT_MAX_MS);
+                element.style.transition = `transform ${Math.round(duration)}ms cubic-bezier(0.37, 0, 0.63, 1)`;
+                element.style.transform = `translate3d(${target.x}px, ${target.y}px, 0)`;
+                point.x = target.x;
+                point.y = target.y;
+                // jeda kecil setelah transisi selesai agar tidak ada lompatan
+                timer = setTimeout(step, duration + 120);
+            };
+
+            timer = setTimeout(step, 500);
+
+            return () => {
+                stopped = true;
+                clearTimeout(timer);
+            };
         }
 
         function avatarInitial(name) {
@@ -1702,11 +1758,15 @@
                 floatingImage.alt = userName || '';
                 floatingImage.classList.add('floating-photo');
                 floatingImage.addEventListener('error', () => {
-                    const placeholder = makePlaceholderAvatar(userName);
-                    placeholder.style.transform = floatingImage.style.transform;
                     const entry = floatingPhotos.find((item) => item.element === floatingImage);
+                    const from = readTranslate(floatingImage);
+                    const placeholder = makePlaceholderAvatar(userName);
                     if (entry) {
+                        if (typeof entry.stop === 'function') {
+                            entry.stop();
+                        }
                         entry.element = placeholder;
+                        entry.stop = startFloating(placeholder, { from });
                     }
                     floatingImage.replaceWith(placeholder);
                 });
@@ -1715,17 +1775,9 @@
 
             document.body.appendChild(floatingImage);
 
-            const imageSize = 80;
-            const positionImageRandomly = () => {
-                const x = Math.random() * Math.max(window.innerWidth - imageSize, 0);
-                const y = Math.random() * Math.max(window.innerHeight - imageSize, 0);
-                floatingImage.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-            };
-
-            positionImageRandomly();
-            const photo = { element: floatingImage, timer: setInterval(positionImageRandomly, 500) };
+            const photo = { element: floatingImage, stop: startFloating(floatingImage) };
             floatingPhotos.push(photo);
-            setTimeout(() => removeFloatingPhoto(photo), 30000);
+            photo.lifeTimer = setTimeout(() => removeFloatingPhoto(photo), 30000);
         }
 
         const FRAME_IMAGES = {
