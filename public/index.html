@@ -49,7 +49,7 @@
             text-align: center;
             line-height: 50px;
             cursor: pointer;
-            z-index: 1000;
+            z-index: 3000;
         }
 
         #settingsPopup {
@@ -62,7 +62,7 @@
             border: 1px solid #ccc;
             padding: 20px;
             box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.1);
-            z-index: 1000;
+            z-index: 3002;
             border-color: #007bff;
                     border-radius: 5%;
         }
@@ -135,10 +135,10 @@
             width: 100%;
             height: 100%;
             background-color: rgba(0, 0, 0, 0.5);
-            z-index: 999;
+            z-index: 3001;
         }
 
-        .floating-photo, .big-photo {
+        .floating-photo {
             position: absolute;
             width: 80px;
             height: 80px;
@@ -151,24 +151,49 @@
             transition: transform 5s ease-in-out, opacity 1s ease-in-out;
         }
 
+        /* Foto pengirim gift memakai bingkai VIP sesuai nilai hadiah */
         .big-photo {
-    width: 300px;
-    height: 300px;
-    display: none;
-    border-radius: 50%; /* Membuat elemen menjadi bulat */
-    background: linear-gradient(white, white) padding-box, 
-                linear-gradient(45deg, red, orange, yellow, green, blue, indigo, violet) border-box;
-    padding: 15px; /* Ketebalan border */
-}
-
-
-
-
-        
-
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: min(78vmin, 620px);
+            height: min(78vmin, 620px);
+            transform: translate(-50%, -50%) scale(0.82);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 2000;
+            transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.25);
+        }
 
         .big-photo.show {
             display: block;
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        /* 49.6% = diameter lubang bingkai, agar foto pas sampai ke logam bingkai */
+        .big-photo-avatar {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 49.6%;
+            height: 49.6%;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            object-fit: cover;
+            background-color: #0d1420;
+            z-index: 1;
+        }
+
+        .big-photo-frame {
+            position: absolute;
+            inset: 0;
+            background-repeat: no-repeat;
+            background-position: center;
+            background-size: contain;
+            filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.55));
+            z-index: 2;
         }
     </style>
 </head>
@@ -177,6 +202,11 @@
     <button id="settingsButton">&#9881;</button>
     <div id="status"></div>
     <div id="viewers"></div>
+
+    <div class="big-photo" id="bigPhoto">
+        <img class="big-photo-avatar" id="bigPhotoAvatar" alt="">
+        <div class="big-photo-frame" id="bigPhotoFrame"></div>
+    </div>
 
     <!-- Settings Popup -->
     <div id="overlay"></div>
@@ -261,7 +291,7 @@
                     showFloatingPhoto(data.profilePictureUrl, data.userName);
                     break;
                 case 'big-photo':
-                    showBigPhoto(data.profilePictureUrl, data.userName);
+                    showBigPhoto(data.profilePictureUrl, data.userName, data.giftTier);
                     break;
                 case 'roomUser':
                     showViewerCount(data.viewerCount);
@@ -335,29 +365,45 @@
             }, 30000);
         }
 
-        function showBigPhoto(pictureUrl, userName) {
+        const FRAME_IMAGES = {
+            1: 'frames/vip1.png',
+            2: 'frames/vip2.png',
+            3: 'frames/vip3.png',
+            4: 'frames/vip4.png',
+            5: 'frames/vip5.png'
+        };
+        const bigPhoto = document.getElementById('bigPhoto');
+        const bigPhotoAvatar = document.getElementById('bigPhotoAvatar');
+        const bigPhotoFrame = document.getElementById('bigPhotoFrame');
+        let bigPhotoTimer = null;
+
+        Object.values(FRAME_IMAGES).forEach((src) => {
+            const preload = new Image();
+            preload.src = src;
+        });
+
+        bigPhotoAvatar.addEventListener('error', () => {
+            bigPhotoAvatar.style.visibility = 'hidden';
+        });
+
+        function hideBigPhoto() {
+            clearTimeout(bigPhotoTimer);
+            bigPhoto.classList.remove('show');
+        }
+
+        function showBigPhoto(pictureUrl, userName, giftTier) {
             if (!pictureUrl) {
                 return;
             }
-            const bigPhotoDiv = document.createElement('div');
-            bigPhotoDiv.classList.add('big-photo');
-            bigPhotoDiv.title = userName || '';
-            bigPhotoDiv.style.backgroundImage = `url(${pictureUrl})`;
-            bigPhotoDiv.style.position = 'fixed';
-            bigPhotoDiv.style.top = '50%';
-            bigPhotoDiv.style.left = '50%';
-            bigPhotoDiv.style.transform = 'translate(-50%, -50%)';
-            bigPhotoDiv.style.zIndex = '9999';
-            document.body.appendChild(bigPhotoDiv);
-
-            setTimeout(() => {
-                bigPhotoDiv.classList.add('show');
-            }, 100);
-
-            setTimeout(() => {
-                bigPhotoDiv.classList.remove('show');
-                setTimeout(() => bigPhotoDiv.remove(), 1000);
-            }, 30000);
+            const tier = FRAME_IMAGES[giftTier] ? giftTier : 1;
+            bigPhotoAvatar.style.visibility = 'visible';
+            bigPhotoAvatar.src = pictureUrl;
+            bigPhotoAvatar.alt = userName || '';
+            bigPhotoFrame.style.backgroundImage = `url(${FRAME_IMAGES[tier]})`;
+            bigPhoto.title = userName || '';
+            bigPhoto.classList.add('show');
+            clearTimeout(bigPhotoTimer);
+            bigPhotoTimer = setTimeout(hideBigPhoto, 30000);
         }
 
         function notifySoundEnded() {

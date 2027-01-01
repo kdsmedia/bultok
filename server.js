@@ -17,6 +17,15 @@ const SOUND_FALLBACK_MS = 15000;
 const HEARTBEAT_MS = 30000;
 
 // Pemetaan komentar ke file suara; hanya file yang benar-benar ada yang dipakai
+// Nilai hadiah (diamond) -> tingkat bingkai VIP 1..5
+const GIFT_TIERS = [
+    { min: 1000, tier: 5 },
+    { min: 200, tier: 4 },
+    { min: 50, tier: 3 },
+    { min: 10, tier: 2 },
+    { min: 0, tier: 1 }
+];
+
 const SOUND_ALIASES = {
     m: '1.mp3',
     '5': 'ahh.mp3',
@@ -37,6 +46,11 @@ const availableSounds = listSounds();
 
 function resolveSound(fileName) {
     return availableSounds.get(fileName.toLowerCase()) || null;
+}
+
+function giftTier(diamonds) {
+    const match = GIFT_TIERS.find((item) => diamonds >= item.min);
+    return match ? match.tier : 1;
 }
 
 function soundPath(fileName) {
@@ -133,9 +147,11 @@ function userInfo(user) {
         return { uniqueId: 'unknown', profilePictureUrl: '' };
     }
     const image = user.avatarMedium || user.avatarThumb || user.avatarLarge;
+    const picture = (image && image.urlList && image.urlList[0]) || user.profilePictureUrl || '';
     return {
         uniqueId: user.uniqueId || user.displayId || user.nickname || String(user.id || 'unknown'),
-        profilePictureUrl: (image && image.urlList && image.urlList[0]) || user.profilePictureUrl || ''
+        // halaman sering disajikan lewat https, gambar http akan diblokir browser
+        profilePictureUrl: String(picture).replace(/^http:\/\//, 'https://')
     };
 }
 
@@ -153,14 +169,26 @@ function handleMemberJoin(data) {
 
 function handleGift(data) {
     const info = userInfo(data.user);
-    const giftName = (data.gift && data.gift.name) || data.giftId || 'gift';
+    const gift = data.gift || {};
+    const giftName = gift.name || data.giftId || 'gift';
+    const count = Number(data.repeatCount) || 1;
+    const diamonds = (Number(gift.diamondCount) || 0) * count;
+    const tier = giftTier(diamonds);
 
     if (!data.repeatEnd) {
-        console.log(`${info.uniqueId} is sending gift ${giftName} x${data.repeatCount}`);
+        console.log(`${info.uniqueId} is sending gift ${giftName} x${count}`);
         return;
     }
-    console.log(`${info.uniqueId} has sent gift ${giftName} x${data.repeatCount}`);
-    sendPhoto('big-photo', data.user);
+    console.log(`${info.uniqueId} has sent gift ${giftName} x${count} (${diamonds} diamond, bingkai VIP ${tier})`);
+    broadcast({
+        type: 'big-photo',
+        profilePictureUrl: info.profilePictureUrl,
+        userName: info.uniqueId,
+        giftName,
+        giftCount: count,
+        giftValue: diamonds,
+        giftTier: tier
+    });
     playSound('winner.mp3');
 }
 
