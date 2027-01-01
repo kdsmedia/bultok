@@ -57,6 +57,7 @@ Alur: `memberJoin` → `welcome.greet(user)` → ambil nama tampilan → ambil k
   - `edge` — Microsoft Edge TTS lewat paket `@andresaya/edge-tts` (port Node dari rany2/edge-tts). Suara `id-ID-ArdiNeural` (pria) dan `id-ID-GadisNeural` (wanita), plus `rate`/`pitch` dari pengaturan. Butuh internet.
   - `drat` — TTS-Indonesia-Gratis (`pip install TTS-Indonesia-Gratis`, perintah `tts_drat`) dengan pembicara Wibowo/Ardi (pria) dan Gadis (wanita). Offline, model ±330 MB diunduh sekali. Deteksi otomatis lewat `TTS_DRAT_CMD` atau `~/env/bin/tts_drat`.
   - `google` — `translate.google.com/translate_tts`, satu suara wanita, cadangan terakhir. Karena tidak punya pilihan gender, klien memakai `playbackRate 0,8` + `preservesPitch = false` agar terdengar pria.
+- `joinSound` (bawaan `true`) mengatur bunyi `hallo.mp3` saat penonton masuk. `handleMemberJoin` memutar mp3 hanya bila `joinSound` aktif **dan** tidak ada suara sambutan TTS, supaya tidak bertumpuk. Sebelumnya `greet()` tidak pernah mengembalikan flag `voice`, jadi mp3 selalu diputar.
 - Berkas suara disimpan di `data/tts/<sha1(gender|rate|pitch|teks)>.mp3` (edge), `-d.wav` (drat), `-g.mp3` (google); maksimal 400 berkas, yang lama dipangkas otomatis.
 - Payload `speak` menyertakan `voice.natural`: `true` bila suara sudah pria/wanita asli (edge/drat) sehingga klien hanya memakai `playbackRate = rate`; `false` bila dari Google TTS sehingga klien menyesuaikan nada sendiri.
 - Suara tidak pernah masuk ke siaran dengan sendirinya: overlay harus ditangkap OBS dengan audio aktif (Browser Source → Control audio via OBS).
