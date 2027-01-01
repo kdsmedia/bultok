@@ -103,6 +103,22 @@
             z-index: 1000;
         }
 
+        #viewers {
+            position: fixed;
+            right: 20px;
+            bottom: 84px;
+            padding: 8px 12px;
+            border-radius: 8px;
+            background-color: rgba(0, 0, 0, 0.6);
+            color: #fff;
+            font-size: 14px;
+            z-index: 1000;
+        }
+
+        #viewers:empty {
+            display: none;
+        }
+
         #status:empty {
             display: none;
         }
@@ -160,6 +176,7 @@
     <!-- Settings Button -->
     <button id="settingsButton">&#9881;</button>
     <div id="status"></div>
+    <div id="viewers"></div>
 
     <!-- Settings Popup -->
     <div id="overlay"></div>
@@ -247,7 +264,7 @@
                     showBigPhoto(data.profilePictureUrl, data.userName);
                     break;
                 case 'roomUser':
-                    console.log('Viewer Count:', data.viewerCount);
+                    showViewerCount(data.viewerCount);
                     break;
                 case 'chat':
                     console.log(`${data.userName}: ${data.comment}`);
@@ -267,6 +284,11 @@
                 default:
                     console.log('Unknown message type:', data.type);
             }
+        }
+
+        function showViewerCount(count) {
+            const el = document.getElementById('viewers');
+            el.textContent = `👁 ${count}`;
         }
 
         function handleStatus(data) {

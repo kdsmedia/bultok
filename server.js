@@ -1,57 +1,76 @@
-const express = require('express');
-const http = require('http');
-const WebSocket = require('ws');
-const { WebcastPushConnection } = require('tiktok-live-connector');
+const fs = require('fs');
 const path = require('path');
+const http = require('http');
+const express = require('express');
+const WebSocket = require('ws');
+const { TikTokLiveConnection } = require('tiktok-live-connector');
 
-// Create Express app and HTTP server
 const app = express();
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server, maxPayload: 1024 * 1024 });
 
-// Serve static files from the 'public' directory
-app.use(express.static(path.join(__dirname, 'public')));
+const SOUNDS_DIR = path.join(__dirname, 'public', 'sounds');
+const USERNAME_PATTERN = /^@?[a-zA-Z0-9._]{1,24}$/;
+const MAX_PHOTOS_PER_LIKE = 20;
+const MAX_QUEUED_SOUNDS = 10;
+const SOUND_FALLBACK_MS = 15000;
+const HEARTBEAT_MS = 30000;
 
-// Variable to hold TikTok username
+// Pemetaan komentar ke file suara; hanya file yang benar-benar ada yang dipakai
+const SOUND_ALIASES = {
+    m: '1.mp3',
+    '5': 'ahh.mp3',
+    assalamualaikum: 'salam.mp3',
+    halo: 'hallo.mp3'
+};
+
+function listSounds() {
+    try {
+        return new Map(fs.readdirSync(SOUNDS_DIR).map((file) => [file.toLowerCase(), file]));
+    } catch (err) {
+        console.error('Folder suara tidak terbaca:', err.message);
+        return new Map();
+    }
+}
+
+const availableSounds = listSounds();
+
+function resolveSound(fileName) {
+    return availableSounds.get(fileName.toLowerCase()) || null;
+}
+
+function soundPath(fileName) {
+    const file = resolveSound(fileName);
+    return file ? `sounds/${file}` : null;
+}
+
+function buildSoundMapping() {
+    const mapping = {};
+    for (let i = 1; i <= 20; i++) {
+        const file = resolveSound(`${i}.mp3`);
+        if (file) {
+            mapping[String(i)] = `sounds/${file}`;
+        }
+    }
+    Object.entries(SOUND_ALIASES).forEach(([comment, fileName]) => {
+        const file = resolveSound(fileName);
+        if (file) {
+            mapping[comment] = `sounds/${file}`;
+        }
+    });
+    return mapping;
+}
+
+const soundMapping = buildSoundMapping();
+
 let tiktokLiveConnection = null;
 let liveUsername = null;
-
-const USERNAME_PATTERN = /^[a-zA-Z0-9._]{1,24}$/;
-const MAX_PHOTOS_PER_LIKE = 20;
-const SOUND_FALLBACK_MS = 15000;
 
 // Antrean suara: satu suara diputar bergantian agar tidak saling menimpa
 const soundQueue = [];
 let currentSound = null;
 let soundSeq = 0;
 let soundTimeout = null;
-
-// Pemetaan komentar ke file suara
-const soundMapping = {
-    '1': 'sounds/1.mp3',
-    '2': 'sounds/2.mp3',
-    '3': 'sounds/3.mp3',
-    '4': 'sounds/4.mp3',
-    '5': 'sounds/ahh.mp3',
-    '6': 'sounds/6.mp3',
-    '7': 'sounds/7.mp3',
-    '8': 'sounds/8.mp3',
-    '9': 'sounds/9.mp3',
-    '10': 'sounds/10.mp3',
-    '11': 'sounds/11.mp3',
-    '12': 'sounds/12.mp3',
-    '13': 'sounds/13.mp3',
-    '14': 'sounds/14.mp3',
-    '15': 'sounds/15.mp3',
-    '16': 'sounds/16.mp3',
-    '17': 'sounds/17.mp3',
-    '18': 'sounds/18.mp3',
-    '19': 'sounds/19.mp3',
-    '20': 'sounds/20.mp3',
-    'm': 'sounds/1.mp3',
-    'assalamualaikum': 'sounds/salam.mp3',
-    'halo': 'sounds/hallo.mp3'
-};
 
 function send(ws, payload) {
     if (ws.readyState === WebSocket.OPEN) {
@@ -68,9 +87,15 @@ function broadcast(payload) {
     });
 }
 
-// Suara
-function playSound(soundPath) {
-    soundQueue.push(soundPath);
+function playSound(fileName) {
+    const filePath = soundPath(fileName);
+    if (!filePath) {
+        return;
+    }
+    if (soundQueue.length >= MAX_QUEUED_SOUNDS) {
+        return;
+    }
+    soundQueue.push(filePath);
     playNextSound();
 }
 
@@ -78,9 +103,8 @@ function playNextSound() {
     if (currentSound || soundQueue.length === 0) {
         return;
     }
-    const soundPath = soundQueue.shift();
-    currentSound = { id: ++soundSeq, path: soundPath };
-    broadcast({ type: 'play-sound', sound: soundPath, soundId: currentSound.id });
+    currentSound = { id: ++soundSeq, path: soundQueue.shift() };
+    broadcast({ type: 'play-sound', sound: currentSound.path, soundId: currentSound.id });
     // Jaring pengaman bila klien tidak pernah melapor selesai
     soundTimeout = setTimeout(() => finishSound(currentSound && currentSound.id), SOUND_FALLBACK_MS);
 }
@@ -103,53 +127,77 @@ function stopAllSounds() {
     broadcast({ type: 'stop-sound' });
 }
 
-// Event handler TikTok
+// Data pengguna dari payload protobuf v2 (field-nya bersarang di data.user)
+function userInfo(user) {
+    if (!user) {
+        return { uniqueId: 'unknown', profilePictureUrl: '' };
+    }
+    const image = user.avatarMedium || user.avatarThumb || user.avatarLarge;
+    return {
+        uniqueId: user.uniqueId || user.displayId || user.nickname || String(user.id || 'unknown'),
+        profilePictureUrl: (image && image.urlList && image.urlList[0]) || user.profilePictureUrl || ''
+    };
+}
+
+function sendPhoto(type, user) {
+    const info = userInfo(user);
+    broadcast({ type, profilePictureUrl: info.profilePictureUrl, userName: info.uniqueId });
+    return info;
+}
+
 function handleMemberJoin(data) {
-    console.log(`${data.uniqueId} joined the stream!`);
-    broadcast({ type: 'floating-photo', profilePictureUrl: data.profilePictureUrl, userName: data.uniqueId });
-    playSound('sounds/hallo.mp3');
+    const info = sendPhoto('floating-photo', data.user);
+    console.log(`${info.uniqueId} joined the stream!`);
+    playSound('hallo.mp3');
 }
 
 function handleGift(data) {
-    if (data.giftType === 1 && !data.repeatEnd) {
-        console.log(`${data.uniqueId} is sending gift ${data.giftName} x${data.repeatCount}`);
+    const info = userInfo(data.user);
+    const giftName = (data.gift && data.gift.name) || data.giftId || 'gift';
+
+    if (!data.repeatEnd) {
+        console.log(`${info.uniqueId} is sending gift ${giftName} x${data.repeatCount}`);
         return;
     }
-    console.log(`${data.uniqueId} has sent gift ${data.giftName} x${data.repeatCount}`);
-    broadcast({ type: 'big-photo', profilePictureUrl: data.profilePictureUrl, userName: data.uniqueId });
-    playSound('sounds/winner.mp3');
+    console.log(`${info.uniqueId} has sent gift ${giftName} x${data.repeatCount}`);
+    sendPhoto('big-photo', data.user);
+    playSound('winner.mp3');
 }
 
 function handleLike(data) {
-    console.log(`${data.uniqueId} sent ${data.likeCount} likes`);
+    const info = userInfo(data.user);
+    const likeCount = Number(data.likeCount) || 0;
+    console.log(`${info.uniqueId} sent ${likeCount} likes`);
+
     // Dibatasi agar like yang membanjir tidak membuat ribuan timer sekaligus
-    const photoCount = Math.min(data.likeCount, MAX_PHOTOS_PER_LIKE);
+    const photoCount = Math.min(likeCount, MAX_PHOTOS_PER_LIKE);
     for (let i = 0; i < photoCount; i++) {
         setTimeout(() => {
-            broadcast({ type: 'floating-photo', profilePictureUrl: data.profilePictureUrl, userName: data.uniqueId });
+            broadcast({ type: 'floating-photo', profilePictureUrl: info.profilePictureUrl, userName: info.uniqueId });
         }, i * 300);
     }
 }
 
 function handleShare(data) {
-    console.log(`${data.uniqueId} shared the stream!`);
-    broadcast({ type: 'floating-photo', profilePictureUrl: data.profilePictureUrl, userName: data.uniqueId });
-    playSound('sounds/kentut.mp3');
+    const info = sendPhoto('floating-photo', data.user);
+    console.log(`${info.uniqueId} shared the stream!`);
+    playSound('kentut.mp3');
 }
 
 function handleEnvelope(data) {
-    console.log('Envelope received:', data);
-    playSound('sounds/anjay.mp3');
+    console.log('Envelope received');
+    playSound('anjay.mp3');
 }
 
 function handleChat(data) {
-    console.log(`${data.uniqueId} (userId:${data.userId}) writes: ${data.comment}`);
-    broadcast({ type: 'chat', userName: data.uniqueId, comment: data.comment });
+    const info = userInfo(data.user);
+    const comment = String(data.comment || '').trim();
+    console.log(`${info.uniqueId} writes: ${comment}`);
+    broadcast({ type: 'chat', userName: info.uniqueId, comment });
 
-    const comment = data.comment.trim();
     const soundFile = soundMapping[comment];
     if (soundFile) {
-        playSound(soundFile);
+        playSound(path.basename(soundFile));
     }
     if (comment.toLowerCase() === 'ganti') {
         stopAllSounds();
@@ -157,8 +205,9 @@ function handleChat(data) {
 }
 
 function registerHandlers(connection) {
-    connection.on('connected', (state) => console.log('Hurray! Connected!', state));
+    connection.on('connected', (state) => console.log(`Hurray! Connected! roomId ${state.roomId}`));
     connection.on('disconnected', () => console.log('Disconnected :('));
+    connection.on('error', (err) => console.error('TikTok connection error:', (err && err.message) || err));
     connection.on('streamEnd', () => {
         console.log('Stream ended');
         broadcast({ type: 'status', state: 'ended', message: 'Live sudah berakhir.' });
@@ -170,20 +219,21 @@ function registerHandlers(connection) {
     connection.on('share', handleShare);
     connection.on('envelope', handleEnvelope);
     connection.on('chat', handleChat);
-    connection.on('roomUser', (data) => broadcast({ type: 'roomUser', viewerCount: data.viewerCount }));
+    connection.on('roomUser', (data) => {
+        broadcast({ type: 'roomUser', viewerCount: Number(data.total) || 0 });
+    });
 }
 
 function disconnectLive() {
     if (!tiktokLiveConnection) {
         return;
     }
-    try {
-        tiktokLiveConnection.disconnect();
-    } catch (err) {
-        console.error('Failed to disconnect', err);
-    }
+    const connection = tiktokLiveConnection;
     tiktokLiveConnection = null;
     liveUsername = null;
+    Promise.resolve()
+        .then(() => connection.disconnect())
+        .catch((err) => console.error('Failed to disconnect:', err && err.message));
 }
 
 async function connectToLive(ws, username) {
@@ -191,39 +241,59 @@ async function connectToLive(ws, username) {
         send(ws, { type: 'error', message: 'Username TikTok tidak valid.' });
         return;
     }
-    if (tiktokLiveConnection && liveUsername === username) {
-        send(ws, { type: 'status', state: 'connected', username });
+
+    const normalized = username.replace(/^@/, '');
+    if (tiktokLiveConnection && liveUsername === normalized) {
+        send(ws, { type: 'status', state: 'connected', username: normalized });
         return;
     }
 
     disconnectLive();
-    liveUsername = username;
-    broadcast({ type: 'status', state: 'connecting', username });
-    console.log('Connecting to TikTok with username:', username);
+    liveUsername = normalized;
+    broadcast({ type: 'status', state: 'connecting', username: normalized });
+    console.log('Connecting to TikTok with username:', normalized);
 
-    const connection = new WebcastPushConnection(username);
+    const connection = new TikTokLiveConnection(normalized);
     tiktokLiveConnection = connection;
     registerHandlers(connection);
 
     try {
         const state = await connection.connect();
         console.log(`Connected to roomId ${state.roomId}`);
-        broadcast({ type: 'status', state: 'connected', username, roomId: state.roomId });
+        broadcast({ type: 'status', state: 'connected', username: normalized, roomId: state.roomId });
     } catch (err) {
-        console.error('Failed to connect', err);
+        console.error('Failed to connect:', err && err.message);
         broadcast({
             type: 'status',
             state: 'error',
-            username,
-            message: err.message || 'Gagal terhubung ke live TikTok.'
+            username: normalized,
+            message: (err && err.message) || 'Gagal terhubung ke live TikTok.'
         });
         disconnectLive();
     }
 }
 
-// WebSocket connection handling
+app.get('/health', (req, res) => {
+    res.json({
+        status: 'ok',
+        live: liveUsername,
+        clients: wss.clients.size,
+        sounds: availableSounds.size
+    });
+});
+
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.use((req, res) => {
+    res.status(404).json({ error: 'Not found' });
+});
+
 wss.on('connection', (ws) => {
     console.log('WebSocket connection established.');
+    ws.isAlive = true;
+    ws.on('pong', () => {
+        ws.isAlive = true;
+    });
 
     send(ws, {
         type: 'status',
@@ -256,7 +326,7 @@ wss.on('connection', (ws) => {
         }
     });
 
-    ws.on('error', (err) => console.error('WebSocket error', err));
+    ws.on('error', (err) => console.error('WebSocket error:', err && err.message));
 
     ws.on('close', () => {
         console.log('WebSocket connection closed.');
@@ -267,8 +337,25 @@ wss.on('connection', (ws) => {
     });
 });
 
-// Start the server
+// Buang koneksi yang sudah mati tanpa handshake close
+const heartbeat = setInterval(() => {
+    wss.clients.forEach((client) => {
+        if (client.isAlive === false) {
+            client.terminate();
+            return;
+        }
+        client.isAlive = false;
+        client.ping();
+    });
+}, HEARTBEAT_MS);
+
+wss.on('close', () => clearInterval(heartbeat));
+
+process.on('uncaughtException', (err) => console.error('Uncaught exception:', err));
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));
+
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+    console.log('Komentar suara aktif:', Object.keys(soundMapping).join(', ') || '(tidak ada)');
 });
