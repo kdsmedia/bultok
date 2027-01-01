@@ -2047,13 +2047,10 @@
             });
         }
 
-        function createDancer(pictureUrl, userName, giftTier, options = {}) {
+        function applyDancerLook(dancer, pictureUrl, userName, giftTier) {
             const tier = FRAME_IMAGES[giftTier] ? giftTier : 1;
-            const element = buildDancerElement();
-            const avatar = element.querySelector('.big-photo-avatar');
-            const fallback = element.querySelector('.big-photo-fallback');
-            const frame = element.querySelector('.big-photo-frame');
             const hasPhoto = Boolean(pictureUrl);
+            const { element, avatar, fallback, frame } = dancer;
 
             if (hasPhoto) {
                 avatar.style.visibility = 'visible';
@@ -2063,11 +2060,6 @@
                 avatar.removeAttribute('src');
             }
             avatar.alt = userName || '';
-            avatar.addEventListener('error', () => {
-                avatar.style.visibility = 'hidden';
-                fallback.textContent = avatarInitial(userName);
-                fallback.classList.add('show');
-            });
             fallback.textContent = avatarInitial(userName);
             fallback.classList.toggle('show', !hasPhoto);
             frame.style.backgroundImage = `url(${FRAME_IMAGES[tier]})`;
@@ -2075,6 +2067,43 @@
             element.style.setProperty('--hole-w', `${layout.w}%`);
             element.style.setProperty('--hole-h', `${layout.h}%`);
             element.title = userName || '';
+            dancer.userName = userName || '';
+            dancer.tier = tier;
+        }
+
+        function findDancer(userName) {
+            const key = String(userName || '').trim().toLowerCase();
+            if (!key) {
+                return null;
+            }
+            return parade.find((dancer) => String(dancer.userName || '').trim().toLowerCase() === key) || null;
+        }
+
+        function createDancer(pictureUrl, userName, giftTier, options = {}) {
+            const element = buildDancerElement();
+            const dancer = {
+                element,
+                avatar: element.querySelector('.big-photo-avatar'),
+                fallback: element.querySelector('.big-photo-fallback'),
+                frame: element.querySelector('.big-photo-frame'),
+                userName: userName || '',
+                tier: 1,
+                bornAt: performance.now(),
+                slot: parade.length,
+                still: Boolean(options.still),
+                pos: null,
+                posAt: 0,
+                trail: [],
+                chicks: [],
+                chickTimers: [],
+                lifeTimer: null
+            };
+            dancer.avatar.addEventListener('error', () => {
+                dancer.avatar.style.visibility = 'hidden';
+                dancer.fallback.textContent = avatarInitial(dancer.userName);
+                dancer.fallback.classList.add('show');
+            });
+            applyDancerLook(dancer, pictureUrl, userName, giftTier);
             element.style.transition = 'opacity 0.35s ease';
             element.style.opacity = '0';
             element.style.transform = 'translate(-50%, -50%) scale(1)';
@@ -2082,22 +2111,6 @@
             requestAnimationFrame(() => {
                 element.style.opacity = '1';
             });
-
-            const dancer = {
-                element,
-                avatar,
-                fallback,
-                frame,
-                userName,
-                tier,
-                bornAt: performance.now(),
-                slot: parade.length,
-                still: Boolean(options.still),
-                trail: [],
-                chicks: [],
-                chickTimers: [],
-                lifeTimer: null
-            };
             parade.push(dancer);
             return dancer;
         }
@@ -2236,6 +2249,17 @@
         function showBigPhoto(pictureUrl, userName, giftTier, options = {}) {
             if (options.replace) {
                 [...parade].forEach((dancer) => removeDancer(dancer));
+            }
+            // pengirim yang sama tidak digandakan: fotonya yang sudah ada cukup diperbarui
+            const existing = findDancer(userName);
+            if (existing) {
+                applyDancerLook(existing, pictureUrl || existing.avatar.src, userName, giftTier);
+                existing.element.style.opacity = '1';
+                clearTimeout(existing.lifeTimer);
+                if (!options.stay) {
+                    existing.lifeTimer = setTimeout(() => removeDancer(existing), 30000);
+                }
+                return existing;
             }
             while (parade.length >= PARADE_MAX) {
                 removeDancer(parade[0]);
