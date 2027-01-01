@@ -53,7 +53,7 @@ function extractFunction(source, name) {
 }
 
 function extractNumber(name) {
-    const match = new RegExp(`const ${name} = (\\d+);`).exec(html);
+    const match = new RegExp(`const ${name} = ([\\d.]+);`).exec(html);
     assert(match, `konstanta ${name} tidak ada`);
     return Number(match[1]);
 }
@@ -151,6 +151,23 @@ function createHarness() {
     }
 
     return { clock, moves, window, api, createElement };
+}
+
+function createOrbitHarness() {
+    const factory = new Function(
+        `
+        const ORBIT_PERIOD_MS = ${extractNumber('ORBIT_PERIOD_MS')};
+        const ORBIT_RAMP_MS = ${extractNumber('ORBIT_RAMP_MS')};
+        const ORBIT_MARGIN = ${extractNumber('ORBIT_MARGIN')};
+        const ORBIT_RADIUS = ${extractNumber('ORBIT_RADIUS')};
+        const ORBIT_WOBBLE = ${extractNumber('ORBIT_WOBBLE')};
+        const CHICK_SPACING = ${extractNumber('CHICK_SPACING')};
+        ${extractFunction(html, 'orbitOffset')}
+        ${extractFunction(html, 'trailPointAtDistance')}
+        return { orbitOffset, trailPointAtDistance, ORBIT_PERIOD_MS, ORBIT_RAMP_MS, CHICK_SPACING };
+        `
+    );
+    return factory();
 }
 
 function parsePoint(transform) {
@@ -296,6 +313,74 @@ async function run() {
             /\.floating-photo[\s\S]{0,600}?transition: opacity/.test(html),
             'transisi transform tidak lagi diatur lewat CSS'
         );
+    });
+
+    await test('foto besar mulai berkeliling dari tengah tanpa melompat', () => {
+        const { orbitOffset } = createOrbitHarness();
+        const start = orbitOffset(0, 1920, 1080, 620);
+        assert(Math.abs(start.x) < 0.001 && Math.abs(start.y) < 0.001, 'titik awal bukan di tengah');
+        const early = orbitOffset(300, 1920, 1080, 620);
+        assert(Math.hypot(early.x, early.y) < 120, 'radius langsung melompat jauh');
+    });
+
+    await test('foto besar berputar mengelilingi layar dan tetap utuh di dalam layar', () => {
+        const { orbitOffset, ORBIT_PERIOD_MS } = createOrbitHarness();
+        const width = 1920;
+        const height = 1080;
+        const size = 620;
+        const quadrants = new Set();
+        let maxX = 0;
+        let maxY = 0;
+        for (let elapsed = 0; elapsed <= ORBIT_PERIOD_MS; elapsed += 50) {
+            const point = orbitOffset(elapsed, width, height, size);
+            assert(
+                Math.abs(point.x) <= (width - size) / 2,
+                `foto keluar layar mendatar: ${Math.round(point.x)}px`
+            );
+            assert(
+                Math.abs(point.y) <= (height - size) / 2,
+                `foto keluar layar tegak: ${Math.round(point.y)}px`
+            );
+            maxX = Math.max(maxX, Math.abs(point.x));
+            maxY = Math.max(maxY, Math.abs(point.y));
+            quadrants.add(`${point.x >= 0 ? 'k' : 'b'}${point.y >= 0 ? 'a' : 't'}`);
+        }
+        assert(quadrants.size === 4, `tidak mengelilingi layar, hanya ${quadrants.size} kuadran`);
+        assert(maxX > (width - size) / 4, `putaran mendatar terlalu sempit: ${Math.round(maxX)}px`);
+        assert(maxY > (height - size) / 4, `putaran tegak terlalu sempit: ${Math.round(maxY)}px`);
+    });
+
+    await test('10 foto kecil berbaris di belakang induk dengan jarak tetap', () => {
+        const { trailPointAtDistance, CHICK_SPACING } = createOrbitHarness();
+        const trail = [];
+        for (let step = 0; step <= 200; step += 1) {
+            trail.push({ x: step * 10, y: 0, time: step * 16, distance: step * 10 });
+        }
+        let previousX = Infinity;
+        for (let index = 0; index < 10; index += 1) {
+            const distance = (index + 1) * CHICK_SPACING;
+            const point = trailPointAtDistance(trail, distance);
+            const newest = trail[trail.length - 1];
+            assert(point, `anak ayam ${index + 1} tidak dapat titik`);
+            const gap = Math.hypot(newest.x - point.x, newest.y - point.y);
+            assert(
+                Math.abs(gap - distance) < 10,
+                `jarak anak ayam ${index + 1} meleset: ${Math.round(gap)}px != ${distance}px`
+            );
+            assert(point.x < previousX, 'barisan anak ayam tidak berurutan di belakang induk');
+            previousX = point.x;
+        }
+    });
+
+    await test('jejak kosong atau terlalu pendek tetap aman', () => {
+        const { trailPointAtDistance } = createOrbitHarness();
+        assert.strictEqual(trailPointAtDistance([], 200), null);
+        const trail = [
+            { x: 0, y: 0, time: 0, distance: 0 },
+            { x: 5, y: 0, time: 16, distance: 5 }
+        ];
+        assert.deepStrictEqual(trailPointAtDistance(trail, 900), trail[0]);
+        assert.strictEqual(trailPointAtDistance(trail, 0).x, 5);
     });
 
     console.log(`\n${passed} lulus, ${failed} gagal`);

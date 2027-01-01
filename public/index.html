@@ -1660,6 +1660,18 @@
         const FLOAT_MIN_MS = 2600;
         const FLOAT_MAX_MS = 8000;
 
+        // Foto hadiah besar berkeliling layar lalu diikuti foto kecil seperti anak ayam
+        const ORBIT_PERIOD_MS = 20000;
+        const ORBIT_RAMP_MS = 1200;
+        const ORBIT_MARGIN = 16;
+        const ORBIT_RADIUS = 0.88;
+        const ORBIT_WOBBLE = 0.1;
+        const CHICK_COUNT = 10;
+        const CHICK_INTERVAL_MS = 240;
+        const CHICK_SPACING = 74;
+        const CHICK_LIFE_MS = 30000;
+        const TRAIL_MAX_DISTANCE = 1400;
+
         function randomPhotoPoint() {
             const maxX = Math.max(window.innerWidth - PHOTO_SIZE, 0);
             const maxY = Math.max(window.innerHeight - PHOTO_SIZE, 0);
@@ -1681,6 +1693,47 @@
                 }
             }
             return best;
+        }
+
+        // Titik orbit foto besar: elips mengelilingi tengah layar, radiusnya
+        // melebar dari 0 supaya foto mulai dari tengah tanpa melompat
+        function orbitOffset(elapsed, width, height, size) {
+            const radiusX = Math.max((width - size) / 2 - ORBIT_MARGIN, 0) * ORBIT_RADIUS;
+            const radiusY = Math.max((height - size) / 2 - ORBIT_MARGIN, 0) * ORBIT_RADIUS;
+            const ramp = Math.min(Math.max(elapsed / ORBIT_RAMP_MS, 0), 1);
+            const grow = 1 - (1 - ramp) * (1 - ramp);
+            const angle = (elapsed / ORBIT_PERIOD_MS) * Math.PI * 2 - Math.PI / 2;
+            const wobble = 1 + ORBIT_WOBBLE * Math.sin(elapsed / 2600);
+            return {
+                x: Math.cos(angle) * radiusX * grow * wobble,
+                y: Math.sin(angle) * radiusY * grow * wobble
+            };
+        }
+
+        // Titik pada jejak induk sejauh `distance` di belakang posisi terakhir
+        function trailPointAtDistance(trail, distance) {
+            if (!trail.length) {
+                return null;
+            }
+            const newest = trail[trail.length - 1];
+            const target = newest.distance - distance;
+            if (target <= trail[0].distance) {
+                return trail[0];
+            }
+            for (let i = trail.length - 1; i > 0; i -= 1) {
+                const before = trail[i - 1];
+                const after = trail[i];
+                if (before.distance <= target) {
+                    const span = after.distance - before.distance || 1;
+                    const ratio = (target - before.distance) / span;
+                    return {
+                        x: before.x + (after.x - before.x) * ratio,
+                        y: before.y + (after.y - before.y) * ratio,
+                        time: after.time
+                    };
+                }
+            }
+            return trail[0];
         }
 
         function readTranslate(element) {
@@ -1767,6 +1820,139 @@
             photo.lifeTimer = setTimeout(() => removeFloatingPhoto(photo), 30000);
         }
 
+        const chicks = [];
+        const bigPhotoTrail = [];
+        let bigPhotoOrbit = null;
+        let bigPhotoHideTimer = null;
+
+        function clampToScreen(value, limit) {
+            return Math.min(Math.max(value, 0), Math.max(limit, 0));
+        }
+
+        function releaseChick(chick) {
+            if (typeof chick.stop === 'function') {
+                chick.stop();
+            }
+            clearTimeout(chick.lifeTimer);
+            chick.element.style.opacity = 0;
+            setTimeout(() => chick.element.remove(), 1000);
+            const index = chicks.indexOf(chick);
+            if (index !== -1) {
+                chicks.splice(index, 1);
+            }
+        }
+
+        function moveChicks() {
+            chicks.forEach((chick, index) => {
+                const point = trailPointAtDistance(bigPhotoTrail, (index + 1) * CHICK_SPACING);
+                if (!point) {
+                    return;
+                }
+                const x = clampToScreen(point.x - PHOTO_SIZE / 2, window.innerWidth - PHOTO_SIZE);
+                const y = clampToScreen(point.y - PHOTO_SIZE / 2, window.innerHeight - PHOTO_SIZE);
+                chick.element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+            });
+        }
+
+        function startBigPhotoOrbit() {
+            stopBigPhotoOrbit();
+            const startedAt = performance.now();
+            bigPhoto.style.transition = 'none';
+            const frame = (now) => {
+                const size = bigPhoto.offsetWidth || 0;
+                const offset = orbitOffset(now - startedAt, window.innerWidth, window.innerHeight, size);
+                bigPhoto.style.transform =
+                    `translate(calc(-50% + ${offset.x.toFixed(1)}px), calc(-50% + ${offset.y.toFixed(1)}px)) scale(1)`;
+                const point = {
+                    x: window.innerWidth / 2 + offset.x,
+                    y: window.innerHeight / 2 + offset.y,
+                    time: now,
+                    distance: 0
+                };
+                const previous = bigPhotoTrail[bigPhotoTrail.length - 1];
+                if (previous) {
+                    point.distance = previous.distance + Math.hypot(point.x - previous.x, point.y - previous.y);
+                }
+                bigPhotoTrail.push(point);
+                while (
+                    bigPhotoTrail.length > 1 &&
+                    point.distance - bigPhotoTrail[0].distance > TRAIL_MAX_DISTANCE
+                ) {
+                    bigPhotoTrail.shift();
+                }
+                moveChicks();
+                bigPhotoOrbit.raf = requestAnimationFrame(frame);
+            };
+            bigPhotoOrbit = { raf: requestAnimationFrame(frame) };
+        }
+
+        function stopBigPhotoOrbit() {
+            if (bigPhotoOrbit) {
+                cancelAnimationFrame(bigPhotoOrbit.raf);
+                bigPhotoOrbit = null;
+            }
+            bigPhotoTrail.length = 0;
+        }
+
+        function addChick(pictureUrl, userName) {
+            const element = pictureUrl ? document.createElement('img') : makePlaceholderAvatar(userName);
+
+            if (pictureUrl) {
+                element.alt = userName || '';
+                element.classList.add('floating-photo');
+                element.addEventListener('error', () => {
+                    const chick = chicks.find((item) => item.element === element);
+                    const replacement = makePlaceholderAvatar(userName);
+                    if (chick) {
+                        chick.element = replacement;
+                    }
+                    element.replaceWith(replacement);
+                });
+                element.src = pictureUrl;
+            }
+
+            document.body.appendChild(element);
+
+            const start = bigPhotoTrail.length
+                ? bigPhotoTrail[bigPhotoTrail.length - 1]
+                : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+            const x = clampToScreen(start.x - PHOTO_SIZE / 2, window.innerWidth - PHOTO_SIZE);
+            const y = clampToScreen(start.y - PHOTO_SIZE / 2, window.innerHeight - PHOTO_SIZE);
+            element.style.transition = 'none';
+            element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+            void element.offsetWidth;
+            element.classList.add('ready');
+
+            const chick = { element, lifeTimer: null, stop: null };
+            chick.lifeTimer = setTimeout(() => releaseChick(chick), CHICK_LIFE_MS);
+            chicks.push(chick);
+            while (chicks.length > CHICK_COUNT) {
+                releaseChick(chicks[0]);
+            }
+        }
+
+        // Anak ayam lahir satu per satu mengikuti induk yang sedang berkeliling
+        function startChickLine(pictureUrl, userName) {
+            for (let i = 0; i < CHICK_COUNT; i += 1) {
+                setTimeout(() => {
+                    if (!bigPhoto.classList.contains('show')) {
+                        return;
+                    }
+                    addChick(pictureUrl, userName);
+                }, i * CHICK_INTERVAL_MS);
+            }
+        }
+
+        // Induk hilang: anak ayam lepas dan melayang sendiri sampai waktunya habis
+        function releaseChickLine() {
+            chicks.forEach((chick) => {
+                if (typeof chick.stop === 'function') {
+                    return;
+                }
+                chick.stop = startFloating(chick.element, { from: readTranslate(chick.element) });
+            });
+        }
+
         // Naikkan FRAME_VERSION bila berkas bingkai diganti, supaya OBS tidak memakai gambar lama dari cache
         const FRAME_VERSION = 2;
         const FRAME_IMAGES = Object.fromEntries(
@@ -1800,10 +1986,20 @@
 
         function hideBigPhoto() {
             clearTimeout(bigPhotoTimer);
-            bigPhoto.classList.remove('show');
+            stopBigPhotoOrbit();
+            releaseChickLine();
+            bigPhoto.style.transition = 'opacity 0.3s ease';
+            bigPhoto.style.opacity = '0';
+            clearTimeout(bigPhotoHideTimer);
+            bigPhotoHideTimer = setTimeout(() => {
+                bigPhoto.classList.remove('show');
+                bigPhoto.style.transition = '';
+                bigPhoto.style.opacity = '';
+                bigPhoto.style.transform = '';
+            }, 320);
         }
 
-        function showBigPhoto(pictureUrl, userName, giftTier) {
+        function showBigPhoto(pictureUrl, userName, giftTier, options = {}) {
             const tier = FRAME_IMAGES[giftTier] ? giftTier : 1;
             const hasPhoto = Boolean(pictureUrl);
 
@@ -1824,7 +2020,25 @@
             bigPhoto.style.setProperty('--hole-x', `${layout.x}%`);
             bigPhoto.style.setProperty('--hole-y', `${layout.y}%`);
             bigPhoto.title = userName || '';
+            clearTimeout(bigPhotoHideTimer);
+            bigPhoto.style.transition = '';
+            bigPhoto.style.opacity = '';
+            bigPhoto.style.transform = '';
             bigPhoto.classList.add('show');
+
+            if (options.still) {
+                stopBigPhotoOrbit();
+            } else {
+                // masuk dari tengah, lalu berkeliling sambil diikuti 10 foto kecil
+                setTimeout(() => {
+                    if (!bigPhoto.classList.contains('show')) {
+                        return;
+                    }
+                    startBigPhotoOrbit();
+                    startChickLine(pictureUrl, userName);
+                }, 520);
+            }
+
             clearTimeout(bigPhotoTimer);
             bigPhotoTimer = setTimeout(hideBigPhoto, 30000);
         }
@@ -1832,9 +2046,12 @@
         // Pratinjau bingkai tanpa live: buka halaman dengan ?demo=1 lalu tekan 1..5,
         // atau langsung ?demo=3 untuk menampilkan VIP 3, ?demo=0 untuk foto tanpa gambar.
         const demoParam = new URLSearchParams(window.location.search).get('demo');
+        const movingPreview = new URLSearchParams(window.location.search).get('gerak') === '1';
         if (demoParam !== null) {
             const previewFrame = (tier) => {
-                showBigPhoto(tier === '0' ? '' : 'demo-avatar.png', `Pratinjau VIP ${tier}`, tier === '0' ? 1 : tier);
+                showBigPhoto(tier === '0' ? '' : 'demo-avatar.png', `Pratinjau VIP ${tier}`, tier === '0' ? 1 : tier, {
+                    still: !movingPreview
+                });
                 clearTimeout(bigPhotoTimer);
             };
             document.addEventListener('keydown', (event) => {

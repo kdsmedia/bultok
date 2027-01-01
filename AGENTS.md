@@ -39,6 +39,16 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 | 200–999 | VIP 4 |
 | >= 1000 | VIP 5 |
 
+### Gerak foto hadiah (berkeliling + anak ayam)
+
+Setelah 0,52 detik di tengah, foto besar berkeliling layar mengikuti elips (`orbitOffset`): radius tumbuh dari 0 selama `ORBIT_RAMP_MS` supaya tidak melompat, satu putaran `ORBIT_PERIOD_MS` (20 detik), dan selalu utuh di dalam layar. Selama berkeliling, 10 foto kecil lahir satu per satu tiap `CHICK_INTERVAL_MS` (240 ms) dengan ukuran default `PHOTO_SIZE` (80 px).
+
+Foto kecil mengikuti jejak induk: tiap frame posisi induk dicatat bersama jarak tempuhnya, lalu anak ke-n diletakkan `n * CHICK_SPACING` (74 px) di belakang sepanjang jalur (`trailPointAtDistance`). Karena berbasis jarak, barisan tetap rapi walau kecepatan induk berubah. Jejak dipangkas pada `TRAIL_MAX_DISTANCE`.
+
+Anak ayam hidup `CHICK_LIFE_MS` (30 detik, sama dengan foto melayang biasa) dan lahir berurutan, jadi menghilang satu per satu. Saat induk hilang, anak ayam lepas dan melanjutkan gerak acak sendiri (`releaseChickLine`) sampai waktunya habis.
+
+Pratinjau: `?demo=5` menampilkan bingkai diam di tengah, `?demo=5&gerak=1` menampilkan gerakan penuh (berkeliling + anak ayam).
+
 Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar, hadiah `streakable === false`, atau tidak ada kabar lanjutan selama `GIFT_SETTLE_MS` (2,5 detik). Timer cadangan ini perlu karena TikTok sering tidak mengirim `repeatEnd`, dan tanpa timer foto pengirim tidak pernah muncul. Rangkaian hadiah yang sama hanya menghasilkan satu foto karena timer lama dibatalkan setiap kali hadiah berikutnya datang.
 
 `big-photo` membawa `giftTier`; klien memasang `public/frames/vipN.png` di atas avatar.
