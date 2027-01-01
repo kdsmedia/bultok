@@ -52,7 +52,13 @@ Alur: `memberJoin` → `welcome.greet(user)` → ambil nama tampilan → ambil k
 - Antrean: `greet()` hanya menaruh pekerjaan di antrean (`maxQueue`, default 6, maksimal 30); pemrosesan serial dengan `chatGapMs` (1200 ms) agar chat tidak dianggap spam. `delay` hanya berlaku untuk sambutan pertama saat antrean kosong.
 - Deduplikasi event ganda: `duplicateWindowMs` (4000 ms) per identitas akun.
 - TTS dua mesin: `browser` (SpeechSynthesis, mendukung pria/wanita, volume, kecepatan, nada) dan `server` (Google Translate TTS → `data/tts/<sha1>.mp3`, disajikan di `/tts/`). Klien otomatis pindah ke mesin `server` bila perangkat tidak punya suara TTS.
-- Gender suara: mesin `browser` memilih voice pria/wanita asli dan menurunkan/menaikkan `pitch` bila perangkat hanya punya satu jenis suara. Mesin `server` hanya punya satu suara (wanita), jadi pilihan pria memakai `playbackRate` lebih rendah + `preservesPitch = false` (nada lebih berat, tempo agak lambat). Suara pria asli hanya ada di mesin `browser`.
+- Gender suara mesin `browser`: memilih voice pria/wanita asli; bila perangkat hanya punya satu jenis suara, `pitch` diturunkan (`×0,7`) untuk pria atau dinaikkan (`×1,25`) untuk wanita.
+- Gender suara mesin `server` (`lib/tts.js`) memakai rantai penyedia `edge → drat → google`; urutannya bisa dipaksa lewat env `TTS_PROVIDER=edge|drat|google`.
+  - `edge` — Microsoft Edge TTS lewat paket `@andresaya/edge-tts` (port Node dari rany2/edge-tts). Suara `id-ID-ArdiNeural` (pria) dan `id-ID-GadisNeural` (wanita), plus `rate`/`pitch` dari pengaturan. Butuh internet.
+  - `drat` — TTS-Indonesia-Gratis (`pip install TTS-Indonesia-Gratis`, perintah `tts_drat`) dengan pembicara Wibowo/Ardi (pria) dan Gadis (wanita). Offline, model ±330 MB diunduh sekali. Deteksi otomatis lewat `TTS_DRAT_CMD` atau `~/env/bin/tts_drat`.
+  - `google` — `translate.google.com/translate_tts`, satu suara wanita, cadangan terakhir. Karena tidak punya pilihan gender, klien memakai `playbackRate 0,8` + `preservesPitch = false` agar terdengar pria.
+- Berkas suara disimpan di `data/tts/<sha1(gender|rate|pitch|teks)>.mp3` (edge), `-d.wav` (drat), `-g.mp3` (google); maksimal 400 berkas, yang lama dipangkas otomatis.
+- Payload `speak` menyertakan `voice.natural`: `true` bila suara sudah pria/wanita asli (edge/drat) sehingga klien hanya memakai `playbackRate = rate`; `false` bila dari Google TTS sehingga klien menyesuaikan nada sendiri.
 - Suara tidak pernah masuk ke siaran dengan sendirinya: overlay harus ditangkap OBS dengan audio aktif (Browser Source → Control audio via OBS).
 - Statistik (`messagesSent`, `chatFailed`, `audioOk`, `audioFailed`, `ttsFail`, `rejoins`, `dropped`) dihitung di server; klien melaporkan hasil pemutaran lewat `speak-ended`.
 

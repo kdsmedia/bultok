@@ -32,6 +32,7 @@
 
     const startedAt = Date.now();
     let engineAutoSwitched = false;
+    let backend = 'idle';
 
     function byId(id) {
         return document.getElementById(id);
@@ -118,9 +119,17 @@
         els.voiceName.value = currentSettings.voiceName || '';
         if (els.voiceNote) {
             const engine = currentSettings.voiceEngine === 'server' ? 'server' : 'browser';
-            if (engine === 'server') {
+            if (engine === 'server' && backend === 'edge') {
                 els.voiceNote.textContent =
-                    'Mesin server hanya punya satu suara. Pria = nada lebih rendah (agak lebih lambat). Untuk suara pria asli, pakai mesin browser.';
+                    'Mesin server memakai Edge TTS: pria (Ardi) dan wanita (Gadis) asli, siap dipakai OBS.';
+            } else if (engine === 'server' && backend === 'drat') {
+                els.voiceNote.textContent =
+                    'Mesin server memakai TTS Indonesia lokal: pria (Wibowo/Ardi), wanita (Gadis).';
+            } else if (engine === 'server' && backend === 'google') {
+                els.voiceNote.textContent =
+                    'Edge TTS tidak tersambung, mesin server memakai Google TTS (satu suara). Pria = nada lebih rendah.';
+            } else if (engine === 'server') {
+                els.voiceNote.textContent = 'Mesin server memakai suara pria (Ardi) atau wanita (Gadis).';
             } else if (pool.length > 0) {
                 els.voiceNote.textContent = pool.length + ' suara tersedia di perangkat ini.';
             } else {
@@ -155,10 +164,14 @@
             if (voice.engine === 'server' && voice.url) {
                 const audio = new Audio(voice.url);
                 audio.volume = volume;
-                audio.preservesPitch = false;
-                audio.mozPreservesPitch = false;
-                audio.webkitPreservesPitch = false;
-                audio.playbackRate = clamp(rate * (wanted === 'male' ? 0.8 : 1.06), 0.25, 4);
+                if (voice.natural) {
+                    audio.playbackRate = rate;
+                } else {
+                    audio.preservesPitch = false;
+                    audio.mozPreservesPitch = false;
+                    audio.webkitPreservesPitch = false;
+                    audio.playbackRate = clamp(rate * (wanted === 'male' ? 0.8 : 1.06), 0.25, 4);
+                }
                 speech.audio = audio;
                 audio.onended = function () {
                     resolve(true);
@@ -412,6 +425,7 @@
         if (!data) {
             return;
         }
+        backend = data.ttsBackend || backend;
         maybeSwitchEngine(data);
         syncControls(data.settings);
         renderStats(data);
