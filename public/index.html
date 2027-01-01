@@ -1148,8 +1148,8 @@
             position: absolute;
             top: var(--hole-y, 50%);
             left: var(--hole-x, 50%);
-            width: var(--hole-size, 50%);
-            height: var(--hole-size, 50%);
+            width: var(--hole-w, 50%);
+            height: var(--hole-h, 50%);
             transform: translate(-50%, -50%);
             border-radius: 50%;
             object-fit: cover;
@@ -1178,8 +1178,8 @@
             position: absolute;
             top: var(--hole-y, 50%);
             left: var(--hole-x, 50%);
-            width: var(--hole-size, 50%);
-            height: var(--hole-size, 50%);
+            width: var(--hole-w, 50%);
+            height: var(--hole-h, 50%);
             transform: translate(-50%, -50%);
             border-radius: 50%;
             display: none;
@@ -1954,18 +1954,18 @@
         }
 
         // Naikkan FRAME_VERSION bila berkas bingkai diganti, supaya OBS tidak memakai gambar lama dari cache
-        const FRAME_VERSION = 2;
+        const FRAME_VERSION = 5;
         const FRAME_IMAGES = Object.fromEntries(
             [1, 2, 3, 4, 5].map((tier) => [tier, `frames/vip${tier}.png?v=${FRAME_VERSION}`])
         );
-        // Letak lubang tiap bingkai dalam persen kotak bingkai; diukur dengan
-        // scripts/measure-frames.py. Foto digambar tepat di lubang ini.
+        // Ukuran lubang (elips) tiap bingkai dalam persen kotak bingkai; lubang
+        // selalu di tengah kanvas. Diukur dengan scripts/measure-frames.py.
         const FRAME_LAYOUT = {
-            1: { size: 51.0, x: 50.2, y: 51.8 },
-            2: { size: 49.6, x: 50.1, y: 50.5 },
-            3: { size: 49.4, x: 50.0, y: 50.4 },
-            4: { size: 49.8, x: 50.0, y: 50.8 },
-            5: { size: 50.0, x: 50.1, y: 50.9 }
+            1: { w: 49.3, h: 47.3 },
+            2: { w: 49.3, h: 47.3 },
+            3: { w: 49.2, h: 47.3 },
+            4: { w: 50.7, h: 46.2 },
+            5: { w: 50.2, h: 46.5 }
         };
         const bigPhoto = document.getElementById('bigPhoto');
         const bigPhotoAvatar = document.getElementById('bigPhotoAvatar');
@@ -2016,9 +2016,8 @@
             bigPhotoFallback.classList.toggle('show', !hasPhoto);
             bigPhotoFrame.style.backgroundImage = `url(${FRAME_IMAGES[tier]})`;
             const layout = FRAME_LAYOUT[tier];
-            bigPhoto.style.setProperty('--hole-size', `${layout.size}%`);
-            bigPhoto.style.setProperty('--hole-x', `${layout.x}%`);
-            bigPhoto.style.setProperty('--hole-y', `${layout.y}%`);
+            bigPhoto.style.setProperty('--hole-w', `${layout.w}%`);
+            bigPhoto.style.setProperty('--hole-h', `${layout.h}%`);
             bigPhoto.title = userName || '';
             clearTimeout(bigPhotoHideTimer);
             bigPhoto.style.transition = '';

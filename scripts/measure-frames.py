@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-"""Ukur letak lubang wajah tiap bingkai VIP untuk CSS .big-photo-avatar.
+"""Ukur lubang wajah tiap bingkai VIP untuk CSS .big-photo-avatar.
 
-Membaca public/frames/vip1..5.png, mencari bagian transparan yang tertutup
-bingkai (komponen terbesar = lubang wajah), lalu mencetak tabel FRAME_LAYOUT
-siap tempel di public/index.html:
+Membaca public/frames/vip1..5.png, memancarkan sinar dari tengah bingkai sampai
+menyentuh logam, lalu mencocokkan elips (sumbu sejajar) ke titik-titik itu.
+Hasilnya dicetak sebagai tabel FRAME_LAYOUT siap tempel di public/index.html:
 
-    tier: { size, x, y }  ->  persen dari kotak bingkai
+    tier: { w, h }   -> lebar dan tinggi lubang dalam persen kotak bingkai
 
-`size` = diameter lubang + OVERLAP supaya tepi foto menyelip di bawah cincin
-logam, `x`/`y` = pusat lubang. Tanpa dependensi.
+`w`/`h` sudah ditambah OVERLAP kecil supaya tepi foto menyelip di bawah logam.
+Tanpa dependensi: PNG RGBA 8-bit dibaca sendiri.
 
 Jalankan: python3 scripts/measure-frames.py
 """
 
+import math
 import struct
 import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FRAMES = ROOT / 'public' / 'frames'
-OVERLAP = 0.6
-TRANSPARENT = 26
+OVERLAP = 0.5
+OPAQUE = 128
 
 
 def read_png(path):
@@ -79,70 +80,77 @@ def read_png(path):
     return width, height, out
 
 
-def flood(width, height, start, transparent):
-    marked = bytearray(width * height)
-    stack = list(start)
-    while stack:
-        index = stack.pop()
-        if marked[index] or not transparent[index]:
-            continue
-        marked[index] = 1
-        x, y = index % width, index // width
-        if x > 0:
-            stack.append(index - 1)
-        if x < width - 1:
-            stack.append(index + 1)
-        if y > 0:
-            stack.append(index - width)
-        if y < height - 1:
-            stack.append(index + width)
-    return marked
+def solve(matrix, vector):
+    size = len(vector)
+    rows = [list(matrix[i]) + [vector[i]] for i in range(size)]
+    for col in range(size):
+        pivot = max(range(col, size), key=lambda row: abs(rows[row][col]))
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        if abs(rows[col][col]) < 1e-12:
+            raise SystemExit('elips tidak bisa dicocokkan')
+        for row in range(size):
+            if row == col:
+                continue
+            factor = rows[row][col] / rows[col][col]
+            for k in range(col, size + 1):
+                rows[row][k] -= factor * rows[col][k]
+    return [rows[i][size] / rows[i][i] for i in range(size)]
+
+
+def fit_ellipse(points):
+    """Elips sejajar sumbu: a1*x^2 + a2*y^2 + a3*x + a4*y = 1."""
+    normal = [[0.0] * 4 for _ in range(4)]
+    rhs = [0.0] * 4
+    for x, y in points:
+        row = (x * x, y * y, x, y)
+        for i in range(4):
+            rhs[i] += row[i]
+            for j in range(4):
+                normal[i][j] += row[i] * row[j]
+    a1, a2, a3, a4 = solve(normal, rhs)
+    cx, cy = -a3 / (2 * a1), -a4 / (2 * a2)
+    norm = 1 + a3 ** 2 / (4 * a1) + a4 ** 2 / (4 * a2)
+    return cx, cy, math.sqrt(norm / a1), math.sqrt(norm / a2)
 
 
 def measure(path):
     width, height, pixels = read_png(path)
-    transparent = bytearray(width * height)
-    for i in range(width * height):
-        if pixels[i * 4 + 3] < TRANSPARENT:
-            transparent[i] = 1
+    cx, cy = width / 2.0, height / 2.0
+    points = []
+    for degree in range(720):
+        angle = math.radians(degree / 2.0)
+        cos_a, sin_a = math.cos(angle), math.sin(angle)
+        radius = 8.0
+        while radius < min(width, height) / 2.0:
+            x = int(round(cx + radius * cos_a))
+            y = int(round(cy + radius * sin_a))
+            if not (0 <= x < width and 0 <= y < height):
+                break
+            if pixels[(y * width + x) * 4 + 3] >= OPAQUE:
+                points.append((x + 0.5, y + 0.5))
+                break
+            radius += 0.5
+    if len(points) < 60:
+        raise SystemExit('%s: cincin logam tidak terdeteksi' % path.name)
 
-    border = [x for x in range(width)] + [(height - 1) * width + x for x in range(width)]
-    border += [y * width for y in range(height)] + [y * width + width - 1 for y in range(height)]
-    outside = flood(width, height, border, transparent)
+    ex, ey, rx, ry = fit_ellipse(points)
+    for _ in range(3):
+        keep = [
+            point for point in points
+            if abs(math.hypot((point[0] - ex) / rx, (point[1] - ey) / ry) - 1) < 0.15
+        ]
+        if len(keep) < 60:
+            break
+        ex, ey, rx, ry = fit_ellipse(keep)
 
-    seen = bytearray(width * height)
-    best = []
-    for index in range(width * height):
-        if seen[index] or outside[index] or not transparent[index]:
-            continue
-        component = flood(width, height, [index], transparent)
-        members = [i for i, flag in enumerate(component) if flag]
-        for i in members:
-            seen[i] = 1
-        if len(members) > len(best):
-            best = members
-
-    if not best:
-        raise SystemExit('%s: lubang wajah tidak ditemukan' % path.name)
-
-    xs = [i % width for i in best]
-    ys = [i // width for i in best]
-    diameter = max(xs) - min(xs) + 1
-    center_x = (min(xs) + max(xs) + 1) / 2
-    center_y = min(ys) + diameter / 2
-
-    return (
-        diameter / width * 100 + OVERLAP,
-        center_x / width * 100,
-        center_y / height * 100,
-    )
+    return 2 * rx / width * 100 + OVERLAP, 2 * ry / height * 100 + OVERLAP, ex / width * 100, ey / height * 100
 
 
 def main():
     print('const FRAME_LAYOUT = {')
     for tier in range(1, 6):
-        size, x, y = measure(FRAMES / ('vip%d.png' % tier))
-        print('    %d: { size: %.1f, x: %.1f, y: %.1f },' % (tier, size, x, y))
+        w, h, cx, cy = measure(FRAMES / ('vip%d.png' % tier))
+        print('    %d: { w: %.1f, h: %.1f },   // pusat %.1f%%, %.1f%%' % (tier, w, h, cx, cy))
     print('};')
 
 
