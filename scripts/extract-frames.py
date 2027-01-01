@@ -35,8 +35,10 @@ BANDS = {
 
 MATTE_LO = 55.0      # jarak ke latar di bawah ini = transparan (bayangan dibuang)
 MATTE_HI = 82.0      # jarak ke latar di atas ini = pekat
-BODY_DISTANCE = 85.0 # inti bingkai: hanya di sekitar ini tepi lunak dipertahankan
-HALO_RADIUS = 3      # piksel kanvas: sisa bayangan di luar radius ini dibuang
+BODY_DISTANCE = 130.0  # inti bingkai (logam terang): tepi lunak hanya di dekat ini
+BODY_CHROMA = 0.35     # permata/logam berwarna ikut jadi inti walau agak gelap
+BODY_CHROMA_DISTANCE = 90.0
+HALO_RADIUS = 6        # piksel kanvas: sisa bayangan di luar radius ini dibuang
 MIN_BLOB_AREA = 100  # bingkai/kilau desain; bercak lebih kecil dibuang
 HOLE_MARGIN = 0.6    # piksel: lubang dimulai sedikit di dalam logam
 HOLE_OVERLAP = 0.5   # persen: foto menyalip sedikit ke bawah logam
@@ -179,8 +181,17 @@ for tier, f in frames.items():
     alpha = np.clip((sampled_distance - MATTE_LO) / (MATTE_HI - MATTE_LO), 0, 1)
 
     # bayangan jatuh di sekitar bingkai dibuang: tepi lunak hanya dipertahankan
-    # beberapa piksel dari inti bingkai, sisanya dibuat transparan
-    alpha = np.where(dilate(sampled_distance > BODY_DISTANCE, HALO_RADIUS), alpha, 0)
+    # beberapa piksel dari inti bingkai (logam terang atau bagian berwarna)
+    high = source.max(axis=2)
+    chroma = (high - source.min(axis=2)) / np.maximum(high, 1)
+    core = (sampled_distance > BODY_DISTANCE) | (
+        (chroma > BODY_CHROMA) & (sampled_distance > BODY_CHROMA_DISTANCE)
+    )
+    fade = np.ones(alpha.shape, np.float32)
+    for step in range(1, HALO_RADIUS + 1):
+        ring = dilate(core, step) & ~dilate(core, step - 1)
+        fade[ring] = max(0.0, 1.0 - step / (HALO_RADIUS + 0.5))
+    alpha = alpha * fade
 
     # buang selaput dan bercak: hanya komponen besar yang disimpan
     labels, found = components(alpha > 0.5)
