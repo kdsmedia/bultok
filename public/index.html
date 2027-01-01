@@ -39,7 +39,7 @@
             position: fixed;
             bottom: 20px;
             right: 20px;
-            background-color: none;
+            background: transparent;
             color: #fff;
             border: none;
             border-radius: 50%;
@@ -64,8 +64,7 @@
             box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.1);
             z-index: 1000;
             border-color: #007bff;
-            border-size: 15px;
-            border-radius: 5%;
+                    border-radius: 5%;
         }
 
         #settingsPopup input, #settingsPopup select {
@@ -74,8 +73,7 @@
             margin-bottom: 10px;
             box-sizing: border-box;
             border-color: #007bff;
-            border-size: 15px;
-            border-radius: 5%;
+                    border-radius: 5%;
         }
 
         #settingsPopup button {
@@ -84,13 +82,33 @@
             background-color: #007bff;
             color: #fff;
             border-color: #007bff;
-            border-size: 15px;
-            border-radius: 5%;
+                    border-radius: 5%;
             cursor: pointer;
         }
 
         #settingsPopup button:hover {
             background-color: #0056b3;
+        }
+
+        #status {
+            position: fixed;
+            left: 20px;
+            bottom: 20px;
+            max-width: 60vw;
+            padding: 10px 14px;
+            border-radius: 8px;
+            background-color: rgba(0, 0, 0, 0.6);
+            color: #fff;
+            font-size: 14px;
+            z-index: 1000;
+        }
+
+        #status:empty {
+            display: none;
+        }
+
+        #status.error {
+            background-color: rgba(200, 0, 0, 0.75);
         }
 
         #overlay {
@@ -114,7 +132,7 @@
             box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
             pointer-events: none;
             z-index: 1000;
-            transition: transform 5s ease-in-out;
+            transition: transform 5s ease-in-out, opacity 1s ease-in-out;
         }
 
         .big-photo {
@@ -141,6 +159,7 @@
 <body>
     <!-- Settings Button -->
     <button id="settingsButton">&#9881;</button>
+    <div id="status"></div>
 
     <!-- Settings Popup -->
     <div id="overlay"></div>
@@ -171,18 +190,55 @@
     </div>
 
     <script>
-        const ws = new WebSocket('ws://localhost:3000'); // Update to port 3000
-        let isPlaying = false;  // Track if sound is playing
-        let currentAudio = null;  // Track the current audio element
+        const socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
+        let ws = null;
+        let reconnectTimer = null;
+        let lastUsername = null;
 
-        ws.onopen = () => {
-            console.log('WebSocket connection established.');
-        };
+        const audio = new Audio();
+        let currentSoundId = null;
+        let pendingSound = null;
 
-        ws.onmessage = (event) => {
-            const data = JSON.parse(event.data);
-            console.log('Message from server:', data);
+        function sendMessage(payload) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify(payload));
+            }
+        }
 
+        function setStatus(text, isError) {
+            const el = document.getElementById('status');
+            el.textContent = text || '';
+            el.classList.toggle('error', Boolean(isError));
+        }
+
+        function connectSocket() {
+            ws = new WebSocket(socketUrl);
+
+            ws.onopen = () => {
+                console.log('WebSocket connection established.');
+                if (lastUsername) {
+                    sendMessage({ type: 'connect', username: lastUsername });
+                }
+            };
+
+            ws.onclose = () => {
+                setStatus('Koneksi ke server terputus, mencoba menghubungkan ulang...', true);
+                clearTimeout(reconnectTimer);
+                reconnectTimer = setTimeout(connectSocket, 3000);
+            };
+
+            ws.onmessage = (event) => {
+                let data;
+                try {
+                    data = JSON.parse(event.data);
+                } catch (err) {
+                    return;
+                }
+                handleMessage(data);
+            };
+        }
+
+        function handleMessage(data) {
             switch (data.type) {
                 case 'floating-photo':
                     showFloatingPhoto(data.profilePictureUrl, data.userName);
@@ -193,60 +249,84 @@
                 case 'roomUser':
                     console.log('Viewer Count:', data.viewerCount);
                     break;
+                case 'chat':
+                    console.log(`${data.userName}: ${data.comment}`);
+                    break;
                 case 'play-sound':
-                    playSound(data.sound);
+                    playSound(data.sound, data.soundId);
+                    break;
+                case 'stop-sound':
+                    stopSound();
+                    break;
+                case 'status':
+                    handleStatus(data);
+                    break;
+                case 'error':
+                    setStatus(data.message, true);
                     break;
                 default:
                     console.log('Unknown message type:', data.type);
             }
-        };
+        }
+
+        function handleStatus(data) {
+            switch (data.state) {
+                case 'connecting':
+                    setStatus(`Menghubungkan ke live @${data.username}...`);
+                    break;
+                case 'connected':
+                    setStatus(`Terhubung ke live @${data.username}`);
+                    break;
+                case 'ended':
+                case 'error':
+                    setStatus(data.message || 'Live tidak tersedia.', true);
+                    break;
+                default:
+                    break;
+            }
+        }
 
         function showFloatingPhoto(pictureUrl, userName) {
+            if (!pictureUrl) {
+                return;
+            }
             const floatingImage = document.createElement('img');
             floatingImage.src = pictureUrl;
-            floatingImage.alt = userName;
+            floatingImage.alt = userName || '';
             floatingImage.classList.add('floating-photo');
             document.body.appendChild(floatingImage);
 
-            function positionImageRandomly() {
-                const viewportWidth = window.innerWidth;
-                const viewportHeight = window.innerHeight;
-                const imageSize = 80;
-
-                const x = Math.random() * (viewportWidth - imageSize);
-                const y = Math.random() * (viewportHeight - imageSize);
-
+            const imageSize = 80;
+            const positionImageRandomly = () => {
+                const x = Math.random() * Math.max(window.innerWidth - imageSize, 0);
+                const y = Math.random() * Math.max(window.innerHeight - imageSize, 0);
                 floatingImage.style.transform = `translate(${x}px, ${y}px)`;
-            }
-
-            function animateImage() {
-                setInterval(() => {
-                    positionImageRandomly();
-                }, 500);
-            }
+            };
 
             positionImageRandomly();
-            animateImage();
+            const moveTimer = setInterval(positionImageRandomly, 500);
 
             setTimeout(() => {
+                clearInterval(moveTimer);
                 floatingImage.style.opacity = 0;
-                setTimeout(() => {
-                    floatingImage.remove();
-                }, 1000);
+                setTimeout(() => floatingImage.remove(), 1000);
             }, 30000);
         }
 
         function showBigPhoto(pictureUrl, userName) {
+            if (!pictureUrl) {
+                return;
+            }
             const bigPhotoDiv = document.createElement('div');
             bigPhotoDiv.classList.add('big-photo');
+            bigPhotoDiv.title = userName || '';
             bigPhotoDiv.style.backgroundImage = `url(${pictureUrl})`;
-            document.body.appendChild(bigPhotoDiv);
-
             bigPhotoDiv.style.position = 'fixed';
             bigPhotoDiv.style.top = '50%';
             bigPhotoDiv.style.left = '50%';
             bigPhotoDiv.style.transform = 'translate(-50%, -50%)';
             bigPhotoDiv.style.zIndex = '9999';
+            document.body.appendChild(bigPhotoDiv);
 
             setTimeout(() => {
                 bigPhotoDiv.classList.add('show');
@@ -254,36 +334,46 @@
 
             setTimeout(() => {
                 bigPhotoDiv.classList.remove('show');
-                setTimeout(() => {
-                    bigPhotoDiv.remove();
-                }, 1000);
+                setTimeout(() => bigPhotoDiv.remove(), 1000);
             }, 30000);
         }
 
-        function playSound(soundPath) {
-            if (isPlaying) {
-                currentAudio.pause();  // Stop the current audio
-                currentAudio = null;   // Clear the current audio element
-                isPlaying = false;    // Update status
+        function notifySoundEnded() {
+            if (currentSoundId === null) {
+                return;
             }
-
-            currentAudio = new Audio(soundPath);
-            currentAudio.play();
-            isPlaying = true;
-
-            currentAudio.onended = () => {
-                isPlaying = false;
-                currentAudio = null;
-            };
+            sendMessage({ type: 'sound-ended', soundId: currentSoundId });
+            currentSoundId = null;
         }
 
-        function stopPlayingSound() {
-            if (isPlaying && currentAudio) {
-                currentAudio.pause();
-                currentAudio = null;
-                isPlaying = false;
-            }
+        audio.addEventListener('ended', notifySoundEnded);
+        audio.addEventListener('error', notifySoundEnded);
+
+        function playSound(soundPath, soundId) {
+            currentSoundId = soundId;
+            audio.src = soundPath;
+            audio.currentTime = 0;
+            audio.play().catch(() => {
+                // Autoplay diblokir browser sampai ada interaksi pengguna
+                pendingSound = { soundPath, soundId };
+                setStatus('Klik di halaman sekali untuk mengaktifkan suara.');
+            });
         }
+
+        function stopSound() {
+            audio.pause();
+            currentSoundId = null;
+            pendingSound = null;
+        }
+
+        document.addEventListener('pointerdown', () => {
+            if (!pendingSound) {
+                return;
+            }
+            const { soundPath, soundId } = pendingSound;
+            pendingSound = null;
+            playSound(soundPath, soundId);
+        });
 
         document.getElementById('settingsButton').addEventListener('click', () => {
             document.getElementById('settingsPopup').style.display = 'block';
@@ -296,35 +386,33 @@
         });
 
         document.getElementById('connectButton').addEventListener('click', () => {
-            const username = document.getElementById('usernameInput').value;
-            if (username) {
-                ws.send(JSON.stringify({ type: 'connect', username: username }));
-                document.getElementById('settingsPopup').style.display = 'none';
-                document.getElementById('overlay').style.display = 'none';
-            } else {
+            const username = document.getElementById('usernameInput').value.trim();
+            if (!username) {
                 alert('Please enter a username.');
+                return;
             }
+            lastUsername = username;
+            sendMessage({ type: 'connect', username: username });
+            document.getElementById('settingsPopup').style.display = 'none';
+            document.getElementById('overlay').style.display = 'none';
         });
 
         // Background change logic
         const enableBackground = document.getElementById('enableBackground');
         const backgroundSelect = document.getElementById('backgroundSelect');
 
-        enableBackground.addEventListener('change', () => {
+        function applyBackground() {
             if (enableBackground.checked) {
-                const selectedBackground = backgroundSelect.value;
-                document.body.style.backgroundImage = `url(${selectedBackground})`;
+                document.body.style.backgroundImage = `url(${backgroundSelect.value})`;
             } else {
                 document.body.style.backgroundImage = 'none';
             }
-        });
+        }
 
-        backgroundSelect.addEventListener('change', () => {
-            if (enableBackground.checked) {
-                const selectedBackground = backgroundSelect.value;
-                document.body.style.backgroundImage = `url(${selectedBackground})`;
-            }
-        });
+        enableBackground.addEventListener('change', applyBackground);
+        backgroundSelect.addEventListener('change', applyBackground);
+
+        connectSocket();
     </script>
 </body>
 </html>
