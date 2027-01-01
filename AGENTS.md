@@ -14,14 +14,18 @@ Butuh Node >= 20. `node --check server.js` untuk cek sintaks cepat.
 ## Struktur
 
 - `server.js` — Express + WebSocket. Menghubungkan `tiktok-live-connector` v2, memetakan event ke pesan WS, memutar suara lewat antrean.
+- `lib/welcome.js` — mesin sambutan otomatis: shuffle bag 200 kalimat, anti duplikat per akun, antrean chat, TTS, statistik, simpan status di `data/welcome-state.json`.
+- `lib/greetings.json` — 200 kalimat sapaan, tiap kalimat punya `{name}`.
+- `lib/user-info.js` — pembaca data penonton (`nickname` sebagai nama tampilan, foto profil dari berbagai bentuk payload v1/v2/v3).
 - `public/index.html` — seluruh UI overlay (CSS + JS inline): status, jumlah penonton, foto melayang (maksimal 12 sekaligus), foto besar berpigura, pengaturan.
+- `public/welcome.js` — panel sambutan + mesin suara TTS di sisi overlay (SpeechSynthesis, antrean, volume/kecepatan/nada).
 - `public/frames/vip1..vip5.png` — bingkai gift transparan 512x512, dihasilkan `scripts/extract-frames.py` dari `1798551411048.jpg`.
 - `public/sounds/` — efek suara (`anjay`, `hallo`, `kentut`, `winner`).
 
 ## Protokol WebSocket
 
-Klien → server: `{type:'connect', username}`, `{type:'sound-ended', soundId}`.
-Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sound`, `stop-sound`, `floating-photo`, `big-photo`, `roomUser`.
+Klien → server: `{type:'connect', username}`, `{type:'sound-ended', soundId}`, `{type:'welcome-get'}`, `{type:'welcome-set', settings}`, `{type:'welcome-preview'}`, `{type:'welcome-reset'}`, `{type:'welcome-reset-stats'}`, `{type:'welcome-test-voice', gender}`, `{type:'welcome-stop-voice'}`, `{type:'speak-ended', id, ok}`.
+Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sound`, `stop-sound`, `floating-photo`, `big-photo`, `roomUser`, `welcome-state`, `greeting`, `speak`, `stop-speak`.
 
 ## Bingkai gift
 
@@ -39,6 +43,18 @@ Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar,
 
 `big-photo` membawa `giftTier`; klien memasang `public/frames/vipN.png` di atas avatar. Lebar avatar 49,6% dari kotak bingkai (diameter lubang bingkai) dan dipusatkan, jadi foto menutup rapat sampai logam bingkai. Kalau bingkai diubah, jalankan ulang `scripts/extract-frames.py` dan sesuaikan `HOLE_DIAMETER_FRACTION` yang dicetak pada CSS `.big-photo-avatar`.
 
+## Sambutan otomatis (auto welcome greeting)
+
+Alur: `memberJoin` → `welcome.greet(user)` → ambil nama tampilan → ambil kalimat dari shuffle bag → kirim chat (bila `chat` aktif) → `speak` ke klien (bila `voice` aktif) → catat riwayat.
+
+- Nama yang dipanggil **wajib** `nickname` (nama tampilan). `uniqueId` hanya untuk identitas internal, tidak pernah diucapkan.
+- Shuffle bag: 200 kalimat diacak, dipakai satu per satu tanpa pengulangan, lalu diacak ulang. `antiDuplicate` mencegah satu akun menerima kalimat yang sama dalam satu sesi.
+- Antrean: `greet()` hanya menaruh pekerjaan di antrean (`maxQueue`, default 6, maksimal 30); pemrosesan serial dengan `chatGapMs` (1200 ms) agar chat tidak dianggap spam. `delay` hanya berlaku untuk sambutan pertama saat antrean kosong.
+- Deduplikasi event ganda: `duplicateWindowMs` (4000 ms) per identitas akun.
+- TTS dua mesin: `browser` (SpeechSynthesis, mendukung pria/wanita, volume, kecepatan, nada) dan `server` (Google Translate TTS → `data/tts/<sha1>.mp3`, disajikan di `/tts/`). Klien otomatis pindah ke mesin `server` bila perangkat tidak punya suara TTS.
+- Suara tidak pernah masuk ke siaran dengan sendirinya: overlay harus ditangkap OBS dengan audio aktif (Browser Source → Control audio via OBS).
+- Statistik (`messagesSent`, `chatFailed`, `audioOk`, `audioFailed`, `ttsFail`, `rejoins`, `dropped`) dihitung di server; klien melaporkan hasil pemutaran lewat `speak-ended`.
+
 ## Popup setelan
 
 Markup memakai kelas `.sp-*` (header, badge, field, switch, tombol) dengan tema gelap 3D: panel kaca, cincin gradien, kolom input inset, saklar 3D, tombol bertekan. Id yang dipakai JS tidak boleh diganti: `settingsPopup`, `overlay`, `settingsButton`, `usernameInput`, `usernameField`, `usernameError`, `backgroundSelect`, `enableBackground`, `connectButton`, `closeButton`, `closeButtonTop`.
@@ -55,6 +71,9 @@ Berkas `IMG_*.png` di root adalah berkas pribadi pengguna: sudah masuk `.gitigno
 Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol setelan 3000, overlay 3001, popup 3002). Jangan menaikkan z-index konten melebihi UI, popup setelan akan tertutup.
 
 ## Uji
+
+- `npm test` → `scripts/test-welcome.js` (23 kasus) dan `scripts/test-user-info.js` (8 kasus).
+- Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).
 
 - `curl localhost:PORT/health` → `{status:'ok', sounds:n}`; rute tak dikenal → 404.
 - Alur WS bisa diuji dengan `ws` dari Node: kirim `connect`, amati `status` idle → connecting → error bila akun tidak live.

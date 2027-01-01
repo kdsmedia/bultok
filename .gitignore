@@ -5,3 +5,6 @@ node_modules/
 IMG_*.png
 IMG_*.jpg
 IMG_*.jpeg
+
+# status runtime sambutan + cache suara TTS
+data/

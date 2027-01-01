@@ -86,8 +86,8 @@
             position: fixed;
             top: 50%;
             left: 50%;
-            width: min(92vw, 430px);
-            max-height: 88vh;
+            width: min(94vw, 462px);
+            max-height: 90vh;
             overflow-y: auto;
             transform: translate(-50%, -50%);
             border-radius: 26px;
@@ -462,6 +462,476 @@
             box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.5);
         }
 
+        .sp-picker {
+            width: 100%;
+            padding: 8px 10px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: linear-gradient(180deg, rgba(6, 9, 15, 0.92), rgba(14, 19, 29, 0.92));
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+            color: #eaf0ff;
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+
+        .sp-picker:focus {
+            outline: none;
+            border-color: rgba(53, 214, 255, 0.55);
+        }
+
+        .sp-segment {
+            display: flex;
+            gap: 5px;
+            padding: 4px;
+            margin: 0 0 9px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            background: rgba(0, 0, 0, 0.3);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55);
+        }
+
+        .sp-segment button {
+            flex: 1;
+            padding: 8px 6px;
+            border: none;
+            border-radius: 10px;
+            background: transparent;
+            color: #a9bad6;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .sp-segment button:hover {
+            color: #e6f0ff;
+        }
+
+        .sp-segment button.active {
+            background: linear-gradient(180deg, rgba(53, 214, 255, 0.28), rgba(28, 120, 160, 0.35));
+            color: #ffffff;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 14px -8px rgba(53, 214, 255, 0.9);
+        }
+
+        .sp-slider {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            margin: 0 0 7px;
+            font-size: 11.5px;
+            color: #d3ddf0;
+        }
+
+        .sp-slider span {
+            width: 66px;
+            flex: none;
+            font-weight: 600;
+        }
+
+        .sp-slider input[type="range"] {
+            flex: 1;
+            min-width: 0;
+            height: 6px;
+            border-radius: 999px;
+            appearance: none;
+            background: linear-gradient(90deg, rgba(53, 214, 255, 0.65), rgba(120, 220, 255, 0.25));
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+        }
+
+        .sp-slider input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            background: linear-gradient(180deg, #eafaff, #7fd4f2);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
+            cursor: pointer;
+        }
+
+        .sp-slider b {
+            width: 42px;
+            flex: none;
+            text-align: right;
+            font-size: 12px;
+            color: #9fd8ff;
+        }
+
+        .sp-stats {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 6px;
+            margin-bottom: 9px;
+        }
+
+        .sp-stat {
+            padding: 7px 8px;
+            border-radius: 11px;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            background: linear-gradient(180deg, rgba(16, 22, 34, 0.9), rgba(8, 12, 19, 0.92));
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .sp-stat span {
+            font-size: 9px;
+            color: #8ea3c2;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+
+        .sp-stat b {
+            font-size: 13.5px;
+            color: #eaf4ff;
+        }
+
+        .sp-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-bottom: 2px;
+        }
+
+        .sp-chip {
+            padding: 5px 9px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(255, 255, 255, 0.04);
+            font-size: 10px;
+            color: #a9bad6;
+        }
+
+        .sp-chip b {
+            color: #eaf4ff;
+        }
+
+        .sp-chip.on {
+            border-color: rgba(53, 214, 255, 0.45);
+            background: rgba(53, 214, 255, 0.12);
+        }
+
+        .sp-chip.off {
+            border-color: rgba(255, 120, 120, 0.35);
+            background: rgba(255, 90, 90, 0.1);
+        }
+
+        .sp-tabs {
+            display: flex;
+            gap: 5px;
+            margin: 0 20px 12px;
+            padding: 4px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            background: rgba(0, 0, 0, 0.32);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55);
+        }
+
+        .sp-tab {
+            flex: 1;
+            padding: 9px 4px;
+            border: none;
+            border-radius: 10px;
+            background: transparent;
+            color: #9db0cd;
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            cursor: pointer;
+            transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .sp-tab:hover {
+            color: #e6f0ff;
+        }
+
+        .sp-tab.active {
+            background: linear-gradient(180deg, rgba(53, 214, 255, 0.26), rgba(28, 120, 160, 0.34));
+            color: #ffffff;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 16px -10px rgba(53, 214, 255, 0.9);
+        }
+
+        .sp-pane {
+            display: none;
+        }
+
+        .sp-pane.active {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            animation: paneIn 0.24s ease both;
+        }
+
+        @keyframes paneIn {
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .sp-card {
+            margin: 0;
+            padding: 12px 13px 10px;
+            border-radius: 18px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.038), rgba(255, 255, 255, 0.012));
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 12px 24px -22px rgba(0, 0, 0, 0.9);
+        }
+
+        .sp-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 9px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: #8fa6c9;
+        }
+
+        .sp-card-badge {
+            padding: 3px 8px;
+            border-radius: 999px;
+            border: 1px solid rgba(53, 214, 255, 0.3);
+            background: rgba(53, 214, 255, 0.1);
+            color: #9fd8ff;
+            font-size: 9.5px;
+            letter-spacing: 0.04em;
+            text-transform: none;
+            font-weight: 700;
+        }
+
+        .sp-card-badge.off {
+            border-color: rgba(255, 120, 120, 0.35);
+            background: rgba(255, 90, 90, 0.12);
+            color: #ffb4b4;
+        }
+
+        .sp-grid2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            justify-items: start;
+            gap: 14px;
+            margin: 8px 0 2px;
+        }
+
+        .sp-mini-label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #8ea3c2;
+        }
+
+        .sp-card .sp-switch.compact {
+            margin-bottom: 7px;
+        }
+
+        .sp-card .sp-switch.compact .sp-switch-text {
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+
+        .sp-card .sp-number {
+            width: 96px;
+            padding: 9px 10px;
+            text-align: center;
+            font-size: 13px;
+            font-weight: 700;
+            color: #eaf4ff;
+        }
+
+        .sp-card .sp-picker {
+            max-width: 100%;
+        }
+
+        .sp-card .sp-mini-row {
+            margin-top: 8px;
+        }
+
+        .sp-card .sp-note {
+            margin-top: 8px;
+            font-size: 11px;
+        }
+
+        .sp-divider {
+            height: 1px;
+            margin: 18px 0 14px;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+        }
+
+        .sp-section-title {
+            font-size: 10.5px;
+            font-weight: 800;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: #8fa6c9;
+            margin-bottom: 10px;
+        }
+
+        .sp-switch.compact {
+            margin-bottom: 9px;
+        }
+
+        .sp-switch.compact .sp-switch-text {
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .sp-inline {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 4px 0 10px;
+        }
+
+        .sp-inline-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #d3ddf0;
+        }
+
+        .sp-number {
+            width: 88px;
+            padding: 9px 12px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: linear-gradient(180deg, rgba(6, 9, 15, 0.92), rgba(14, 19, 29, 0.92));
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+            color: #eaf0ff;
+            font-size: 13px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .sp-number:focus {
+            outline: none;
+            border-color: rgba(53, 214, 255, 0.55);
+        }
+
+        .sp-mini-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 6px;
+        }
+
+        .sp-btn.sp-btn-mini {
+            flex: 1;
+            padding: 10px 8px;
+            font-size: 12.5px;
+            border-radius: 12px;
+            letter-spacing: 0.02em;
+        }
+
+        .sp-note {
+            margin-top: 10px;
+            font-size: 11.5px;
+            line-height: 1.5;
+            color: #8ea3c2;
+        }
+
+        .sp-history {
+            display: none;
+            margin-top: 10px;
+            max-height: 140px;
+            overflow-y: auto;
+            padding: 6px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            background: rgba(0, 0, 0, 0.28);
+            box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.5);
+        }
+
+        .sp-history.show {
+            display: block;
+        }
+
+        .sp-history-item {
+            padding: 7px 9px;
+            border-radius: 8px;
+            font-size: 12px;
+            line-height: 1.45;
+            color: #cfdcf3;
+        }
+
+        .sp-history-item + .sp-history-item {
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .sp-history-time {
+            margin-right: 6px;
+            font-size: 10.5px;
+            color: #7c8ead;
+        }
+
+        .sp-history-empty {
+            padding: 10px;
+            font-size: 12px;
+            color: #8ea3c2;
+            text-align: center;
+        }
+
+        #greetingLayer {
+            position: fixed;
+            left: 50%;
+            bottom: 26px;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            width: min(92vw, 720px);
+            pointer-events: none;
+            z-index: 2600;
+        }
+
+        .greeting-bubble {
+            max-width: 100%;
+            padding: 11px 18px;
+            border-radius: 14px;
+            border: 1px solid rgba(53, 214, 255, 0.35);
+            background: linear-gradient(180deg, rgba(20, 27, 40, 0.94), rgba(8, 11, 18, 0.96));
+            box-shadow: 0 18px 34px -20px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            color: #eaf2ff;
+            font-size: 15px;
+            font-weight: 600;
+            line-height: 1.4;
+            text-align: center;
+            animation: greetingIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        .greeting-bubble.out {
+            animation: greetingOut 0.4s ease forwards;
+        }
+
+        @keyframes greetingIn {
+            from {
+                opacity: 0;
+                transform: translateY(14px) scale(0.96);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @keyframes greetingOut {
+            to {
+                opacity: 0;
+                transform: translateY(-10px) scale(0.98);
+            }
+        }
+
         @media (max-width: 420px) {
             #settingsPopup {
                 width: calc(100vw - 28px);
@@ -526,11 +996,16 @@
             position: fixed;
             right: 20px;
             bottom: 84px;
-            padding: 8px 12px;
-            border-radius: 8px;
-            background-color: rgba(0, 0, 0, 0.6);
-            color: #fff;
-            font-size: 14px;
+            padding: 0;
+            border: none;
+            border-radius: 0;
+            background: none;
+            box-shadow: none;
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
             z-index: 1000;
         }
 
@@ -601,6 +1076,48 @@
             z-index: 1;
         }
 
+        .avatar-placeholder {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(160deg, rgba(32, 48, 72, 0.96), rgba(10, 15, 24, 0.98));
+            border: 1px solid rgba(53, 214, 255, 0.35);
+            color: #9fd8ff;
+            font-weight: 800;
+            text-transform: uppercase;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+            user-select: none;
+        }
+
+        .floating-photo.avatar-placeholder {
+            font-size: 34px;
+        }
+
+        .big-photo-fallback {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 49.6%;
+            height: 49.6%;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(160deg, rgba(32, 48, 72, 0.96), rgba(10, 15, 24, 0.98));
+            color: #9fd8ff;
+            font-size: min(14vmin, 96px);
+            font-weight: 800;
+            text-transform: uppercase;
+            text-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+            user-select: none;
+            z-index: 1;
+        }
+
+        .big-photo-fallback.show {
+            display: flex;
+        }
+
         .big-photo-frame {
             position: absolute;
             inset: 0;
@@ -620,10 +1137,12 @@
 
     <div class="big-photo" id="bigPhoto">
         <img class="big-photo-avatar" id="bigPhotoAvatar" alt="">
+        <div class="big-photo-fallback" id="bigPhotoFallback"></div>
         <div class="big-photo-frame" id="bigPhotoFrame"></div>
     </div>
 
     <!-- Settings Popup -->
+    <div id="greetingLayer"></div>
     <div id="overlay"></div>
     <div id="settingsPopup" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <div class="sp-header">
@@ -635,7 +1154,15 @@
             <button type="button" class="sp-close" id="closeButtonTop" aria-label="Tutup pengaturan">&#10005;</button>
         </div>
 
+        <div class="sp-tabs" role="tablist">
+            <button type="button" class="sp-tab active" data-tab="live">Live</button>
+            <button type="button" class="sp-tab" data-tab="greet">Sambutan</button>
+            <button type="button" class="sp-tab" data-tab="voice">Suara</button>
+            <button type="button" class="sp-tab" data-tab="stats">Statistik</button>
+        </div>
+
         <div class="sp-body">
+            <div class="sp-pane active" data-pane="live">
             <label class="sp-label" for="usernameInput">Username TikTok</label>
             <div class="sp-field" id="usernameField">
                 <span class="sp-prefix">@</span>
@@ -666,6 +1193,156 @@
                 <span class="sp-track"><span class="sp-thumb"></span></span>
                 <span class="sp-switch-text">Aktifkan background</span>
             </label>
+
+            </div>
+
+            <div class="sp-pane" data-pane="greet">
+            <div class="sp-card">
+                <div class="sp-card-head">
+                    <span>Sambutan Otomatis</span>
+                    <span class="sp-card-badge" id="welcomeBadge">Aktif</span>
+                </div>
+
+                <label class="sp-switch compact" for="welcomeEnabled">
+                    <input type="checkbox" id="welcomeEnabled" checked />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Sambut penonton baru</span>
+                </label>
+
+                <label class="sp-switch compact" for="welcomeRandom">
+                    <input type="checkbox" id="welcomeRandom" checked />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Acak kalimat</span>
+                </label>
+
+                <label class="sp-switch compact" for="welcomeRejoin">
+                    <input type="checkbox" id="welcomeRejoin" />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Sambut saat masuk ulang</span>
+                </label>
+
+                <label class="sp-switch compact" for="welcomeAntiDuplicate">
+                    <input type="checkbox" id="welcomeAntiDuplicate" checked />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Anti duplikat per akun</span>
+                </label>
+
+                <label class="sp-switch compact" for="welcomeChat">
+                    <input type="checkbox" id="welcomeChat" checked />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Kirim ke live chat</span>
+                </label>
+
+                <label class="sp-switch compact" for="welcomeOverlay">
+                    <input type="checkbox" id="welcomeOverlay" />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Tampilkan teks di layar</span>
+                </label>
+
+                <div class="sp-grid2">
+                    <div>
+                        <span class="sp-mini-label">Jeda (detik)</span>
+                        <input type="number" class="sp-number" id="welcomeDelay" min="0" max="60" step="1" value="0" />
+                    </div>
+                    <div>
+                        <span class="sp-mini-label">Batas antrean</span>
+                        <input type="number" class="sp-number" id="welcomeMaxQueue" min="1" max="30" step="1" value="6" />
+                    </div>
+                </div>
+
+                <div class="sp-mini-row">
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="welcomePreview">Pratinjau</button>
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="welcomeHistoryButton">Riwayat</button>
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="welcomeReset">Reset</button>
+                </div>
+
+                <div class="sp-history" id="welcomeHistory">
+                    <div class="sp-history-empty">Belum ada sambutan.</div>
+                </div>
+            </div>
+
+            </div>
+
+            <div class="sp-pane" data-pane="voice">
+            <div class="sp-card">
+                <div class="sp-card-head">
+                    <span>Suara TTS</span>
+                    <span class="sp-card-badge" id="welcomeVoiceBadge">Pria · Wanita</span>
+                </div>
+
+                <label class="sp-switch compact" for="welcomeVoice">
+                    <input type="checkbox" id="welcomeVoice" checked />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Suara sambutan</span>
+                </label>
+
+                <div class="sp-grid2">
+                    <div>
+                        <span class="sp-mini-label">Mesin suara</span>
+                        <select class="sp-picker" id="welcomeEngine">
+                            <option value="browser">Browser</option>
+                            <option value="server">Server</option>
+                        </select>
+                    </div>
+                    <div>
+                        <span class="sp-mini-label">Pilih suara</span>
+                        <select class="sp-picker" id="welcomeVoiceName">
+                            <option value="">Otomatis</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="sp-segment" id="welcomeGender">
+                    <button type="button" data-gender="male">Pria</button>
+                    <button type="button" data-gender="female">Wanita</button>
+                    <button type="button" data-gender="random" class="active">Acak</button>
+                </div>
+
+                <div class="sp-slider">
+                    <span>Volume</span>
+                    <input type="range" id="welcomeVolume" min="0" max="100" step="1" value="100" />
+                    <b id="welcomeVolumeValue">100%</b>
+                </div>
+
+                <div class="sp-slider">
+                    <span>Kecepatan</span>
+                    <input type="range" id="welcomeRate" min="0.5" max="2" step="0.1" value="1" />
+                    <b id="welcomeRateValue">1.0x</b>
+                </div>
+
+                <div class="sp-slider">
+                    <span>Nada</span>
+                    <input type="range" id="welcomePitch" min="0" max="2" step="0.1" value="1" />
+                    <b id="welcomePitchValue">1.0</b>
+                </div>
+
+                <div class="sp-mini-row">
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="welcomeTestMale">Tes Pria</button>
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="welcomeTestFemale">Tes Wanita</button>
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="welcomeStop">Stop</button>
+                </div>
+
+                <p class="sp-note" id="welcomeVoiceNote">Memuat daftar suara perangkat...</p>
+            </div>
+
+            </div>
+
+            <div class="sp-pane" data-pane="stats">
+            <div class="sp-card">
+                <div class="sp-card-head">
+                    <span>Statistik &amp; Status</span>
+                </div>
+
+                <div class="sp-stats" id="welcomeStats"></div>
+                <div class="sp-chips" id="welcomeStatus"></div>
+
+                <div class="sp-mini-row">
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="welcomeResetStats">Reset Statistik</button>
+                </div>
+
+                <p class="sp-note" id="welcomeNote">Kalimat terpakai 0 dari 200.</p>
+            </div>
+            </div>
         </div>
 
         <div class="sp-actions">
@@ -674,6 +1351,7 @@
         </div>
     </div>
 
+    <script src="welcome.js"></script>
     <script>
         const socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
         let ws = null;
@@ -765,6 +1443,14 @@
                 case 'status':
                     handleStatus(data);
                     break;
+                case 'welcome-state':
+                case 'greeting':
+                case 'speak':
+                case 'stop-speak':
+                    if (window.WelcomeUI) {
+                        window.WelcomeUI.handle(data);
+                    }
+                    break;
                 case 'error':
                     setStatus(data.message, true);
                     break;
@@ -777,6 +1463,22 @@
             const el = document.getElementById('viewers');
             el.textContent = `👁 ${count}`;
         }
+
+        if (window.WelcomeUI) {
+            window.WelcomeUI.bind({ sendMessage: sendMessage, setStatus: setStatus });
+        }
+
+        document.querySelectorAll('.sp-tab').forEach((tab) => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.sp-tab').forEach((item) => item.classList.remove('active'));
+                document.querySelectorAll('.sp-pane').forEach((pane) => pane.classList.remove('active'));
+                tab.classList.add('active');
+                const pane = document.querySelector(`.sp-pane[data-pane="${tab.dataset.tab}"]`);
+                if (pane) {
+                    pane.classList.add('active');
+                }
+            });
+        });
 
         function handleStatus(data) {
             switch (data.state) {
@@ -807,18 +1509,40 @@
             }
         }
 
+        function avatarInitial(name) {
+            const label = String(name || '?').trim();
+            return (label.charAt(0) || '?').toUpperCase();
+        }
+
+        function makePlaceholderAvatar(userName) {
+            const node = document.createElement('div');
+            node.className = 'floating-photo avatar-placeholder';
+            node.textContent = avatarInitial(userName);
+            return node;
+        }
+
         function showFloatingPhoto(pictureUrl, userName) {
-            if (!pictureUrl) {
-                return;
-            }
             while (floatingPhotos.length >= MAX_FLOATING_PHOTOS) {
                 removeFloatingPhoto(floatingPhotos[0]);
             }
 
-            const floatingImage = document.createElement('img');
-            floatingImage.src = pictureUrl;
-            floatingImage.alt = userName || '';
-            floatingImage.classList.add('floating-photo');
+            const floatingImage = pictureUrl ? document.createElement('img') : makePlaceholderAvatar(userName);
+
+            if (pictureUrl) {
+                floatingImage.alt = userName || '';
+                floatingImage.classList.add('floating-photo');
+                floatingImage.addEventListener('error', () => {
+                    const placeholder = makePlaceholderAvatar(userName);
+                    placeholder.style.transform = floatingImage.style.transform;
+                    const entry = floatingPhotos.find((item) => item.element === floatingImage);
+                    if (entry) {
+                        entry.element = placeholder;
+                    }
+                    floatingImage.replaceWith(placeholder);
+                });
+                floatingImage.src = pictureUrl;
+            }
+
             document.body.appendChild(floatingImage);
 
             const imageSize = 80;
@@ -844,6 +1568,7 @@
         const bigPhoto = document.getElementById('bigPhoto');
         const bigPhotoAvatar = document.getElementById('bigPhotoAvatar');
         const bigPhotoFrame = document.getElementById('bigPhotoFrame');
+        const bigPhotoFallback = document.getElementById('bigPhotoFallback');
         let bigPhotoTimer = null;
 
         Object.values(FRAME_IMAGES).forEach((src) => {
@@ -853,6 +1578,8 @@
 
         bigPhotoAvatar.addEventListener('error', () => {
             bigPhotoAvatar.style.visibility = 'hidden';
+            bigPhotoFallback.textContent = avatarInitial(bigPhoto.title);
+            bigPhotoFallback.classList.add('show');
         });
 
         function hideBigPhoto() {
@@ -861,13 +1588,20 @@
         }
 
         function showBigPhoto(pictureUrl, userName, giftTier) {
-            if (!pictureUrl) {
-                return;
-            }
             const tier = FRAME_IMAGES[giftTier] ? giftTier : 1;
-            bigPhotoAvatar.style.visibility = 'visible';
-            bigPhotoAvatar.src = pictureUrl;
+            const hasPhoto = Boolean(pictureUrl);
+
+            if (hasPhoto) {
+                bigPhotoAvatar.style.visibility = 'visible';
+                bigPhotoAvatar.src = pictureUrl;
+            } else {
+                bigPhotoAvatar.style.visibility = 'hidden';
+                bigPhotoAvatar.removeAttribute('src');
+            }
+
             bigPhotoAvatar.alt = userName || '';
+            bigPhotoFallback.textContent = avatarInitial(userName);
+            bigPhotoFallback.classList.toggle('show', !hasPhoto);
             bigPhotoFrame.style.backgroundImage = `url(${FRAME_IMAGES[tier]})`;
             bigPhoto.title = userName || '';
             bigPhoto.classList.add('show');
@@ -876,11 +1610,11 @@
         }
 
         // Pratinjau bingkai tanpa live: buka halaman dengan ?demo=1 lalu tekan 1..5,
-        // atau langsung ?demo=3 untuk menampilkan VIP 3.
+        // atau langsung ?demo=3 untuk menampilkan VIP 3, ?demo=0 untuk foto tanpa gambar.
         const demoParam = new URLSearchParams(window.location.search).get('demo');
         if (demoParam !== null) {
             const previewFrame = (tier) => {
-                showBigPhoto('demo-avatar.png', `Pratinjau VIP ${tier}`, tier);
+                showBigPhoto(tier === '0' ? '' : 'demo-avatar.png', `Pratinjau VIP ${tier}`, tier === '0' ? 1 : tier);
                 clearTimeout(bigPhotoTimer);
             };
             document.addEventListener('keydown', (event) => {
@@ -889,7 +1623,7 @@
                     previewFrame(tier);
                 }
             });
-            if (FRAME_IMAGES[demoParam]) {
+            if (FRAME_IMAGES[demoParam] || demoParam === '0') {
                 previewFrame(demoParam);
             }
         }

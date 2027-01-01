@@ -4,12 +4,16 @@ const http = require('http');
 const express = require('express');
 const WebSocket = require('ws');
 const { TikTokLiveConnection } = require('tiktok-live-connector');
+const { createWelcome } = require('./lib/welcome');
+const { userInfo } = require('./lib/user-info');
 
 const app = express();
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server, maxPayload: 1024 * 1024 });
 
 const SOUNDS_DIR = path.join(__dirname, 'public', 'sounds');
+const DATA_DIR = path.join(__dirname, 'data');
+const TTS_DIR = path.join(DATA_DIR, 'tts');
 const USERNAME_PATTERN = /^@?[a-zA-Z0-9._]{1,24}$/;
 const MAX_PHOTOS_PER_LIKE = 20;
 const MAX_QUEUED_SOUNDS = 10;
@@ -133,6 +137,24 @@ function finishSound(soundId) {
     playNextSound();
 }
 
+async function sendChatToLive(text) {
+    if (!tiktokLiveConnection) {
+        throw new Error('Live chat belum terhubung');
+    }
+    await tiktokLiveConnection.sendMessage(text);
+}
+
+const welcome = createWelcome({
+    dataDir: DATA_DIR,
+    sendChat: sendChatToLive,
+    emit: (payload) => broadcast(payload),
+    log: (message) => console.log(`[sambutan] ${message}`)
+});
+
+function welcomeState() {
+    return { type: 'welcome-state', ...welcome.stats() };
+}
+
 function stopAllSounds() {
     soundQueue.length = 0;
     clearTimeout(soundTimeout);
@@ -141,30 +163,34 @@ function stopAllSounds() {
     broadcast({ type: 'stop-sound' });
 }
 
-// Data pengguna dari payload protobuf v2 (field-nya bersarang di data.user)
-function userInfo(user) {
-    if (!user) {
-        return { uniqueId: 'unknown', profilePictureUrl: '' };
-    }
-    const image = user.avatarMedium || user.avatarThumb || user.avatarLarge;
-    const picture = (image && image.urlList && image.urlList[0]) || user.profilePictureUrl || '';
-    return {
-        uniqueId: user.uniqueId || user.displayId || user.nickname || String(user.id || 'unknown'),
-        // halaman sering disajikan lewat https, gambar http akan diblokir browser
-        profilePictureUrl: String(picture).replace(/^http:\/\//, 'https://')
-    };
-}
-
 function sendPhoto(type, user) {
     const info = userInfo(user);
-    broadcast({ type, profilePictureUrl: info.profilePictureUrl, userName: info.uniqueId });
+    broadcast({
+        type,
+        profilePictureUrl: info.profilePictureUrl,
+        userName: info.displayName || info.uniqueId
+    });
     return info;
 }
 
 function handleMemberJoin(data) {
     const info = sendPhoto('floating-photo', data.user);
     console.log(`${info.uniqueId} joined the stream!`);
-    playSound('hallo.mp3');
+
+    let greeted = { greeted: false };
+    try {
+        greeted = welcome.greet(data.user);
+    } catch (err) {
+        console.error('Sambutan gagal:', err && err.message);
+    }
+
+    if (greeted.greeted) {
+        console.log(`Sambutan untuk ${greeted.name || 'tanpa nama'}: ${greeted.text}`);
+    }
+    // suara sambutan menggantikan bunyi hallo.mp3 agar tidak bertumpuk
+    if (!greeted.greeted || !greeted.voice) {
+        playSound('hallo.mp3');
+    }
 }
 
 function handleGift(data) {
@@ -261,6 +287,7 @@ function disconnectLive() {
     const connection = tiktokLiveConnection;
     tiktokLiveConnection = null;
     liveUsername = null;
+    welcome.setChatAvailable(false);
     Promise.resolve()
         .then(() => connection.disconnect())
         .catch((err) => console.error('Failed to disconnect:', err && err.message));
@@ -290,7 +317,9 @@ async function connectToLive(ws, username) {
     try {
         const state = await connection.connect();
         console.log(`Connected to roomId ${state.roomId}`);
+        welcome.setChatAvailable(true);
         broadcast({ type: 'status', state: 'connected', username: normalized, roomId: state.roomId });
+        broadcast(welcomeState());
     } catch (err) {
         console.error('Failed to connect:', err && err.message);
         broadcast({
@@ -312,6 +341,7 @@ app.get('/health', (req, res) => {
     });
 });
 
+app.use('/tts', express.static(TTS_DIR, { maxAge: '1d', fallthrough: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use((req, res) => {
@@ -330,6 +360,8 @@ wss.on('connection', (ws) => {
         state: tiktokLiveConnection ? 'connected' : 'idle',
         username: liveUsername
     });
+
+    send(ws, welcomeState());
 
     ws.on('message', (message) => {
         let data;
@@ -350,6 +382,37 @@ wss.on('connection', (ws) => {
                 break;
             case 'sound-ended':
                 finishSound(Number(data.soundId));
+                break;
+            case 'welcome-get':
+                send(ws, welcomeState());
+                break;
+            case 'welcome-set':
+                welcome.updateSettings(data.settings);
+                broadcast(welcomeState());
+                break;
+            case 'welcome-preview':
+                try {
+                    send(ws, { type: 'welcome-preview', ...welcome.preview({ name: data.name }) });
+                } catch (err) {
+                    send(ws, { type: 'error', message: `Pratinjau gagal: ${err.message}` });
+                }
+                break;
+            case 'welcome-reset':
+                welcome.resetPool();
+                broadcast(welcomeState());
+                break;
+            case 'welcome-reset-stats':
+                welcome.resetStats();
+                broadcast(welcomeState());
+                break;
+            case 'welcome-test-voice':
+                send(ws, { type: 'welcome-test-voice', ...welcome.testVoice(data.gender) });
+                break;
+            case 'welcome-stop-voice':
+                welcome.stopVoice();
+                break;
+            case 'speak-ended':
+                welcome.finishSpeaking(String(data.id || ''), Boolean(data.ok));
                 break;
             default:
                 send(ws, { type: 'error', message: `Tipe pesan tidak dikenal: ${data.type}` });
