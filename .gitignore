@@ -1,2 +1,7 @@
 node_modules/
 .env
+
+# berkas pribadi - jangan pernah di-commit atau diunggah
+IMG_*.png
+IMG_*.jpg
+IMG_*.jpeg

@@ -39,6 +39,12 @@ Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar,
 
 `big-photo` membawa `giftTier`; klien memasang `public/frames/vipN.png` di atas avatar. Lebar avatar 49,6% dari kotak bingkai (diameter lubang bingkai) dan dipusatkan, jadi foto menutup rapat sampai logam bingkai. Kalau bingkai diubah, jalankan ulang `scripts/extract-frames.py` dan sesuaikan `HOLE_DIAMETER_FRACTION` yang dicetak pada CSS `.big-photo-avatar`.
 
+## Popup setelan
+
+Markup memakai kelas `.sp-*` (header, badge, field, switch, tombol) dengan tema gelap 3D: panel kaca, cincin gradien, kolom input inset, saklar 3D, tombol bertekan. Id yang dipakai JS tidak boleh diganti: `settingsPopup`, `overlay`, `settingsButton`, `usernameInput`, `usernameField`, `usernameError`, `backgroundSelect`, `enableBackground`, `connectButton`, `closeButton`, `closeButtonTop`.
+
+Berkas `IMG_*.png` di root adalah berkas pribadi pengguna: sudah masuk `.gitignore`, jangan di-commit, jangan disalin ke `public/`, jangan diunggah.
+
 ## Lapisan z-index
 
 Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol setelan 3000, overlay 3001, popup 3002). Jangan menaikkan z-index konten melebihi UI, popup setelan akan tertutup.
