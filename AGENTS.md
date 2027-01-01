@@ -39,9 +39,11 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 | 200–999 | VIP 4 |
 | >= 1000 | VIP 5 |
 
-Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar, atau hadiah `streakable === false` (hadiah tunggal kadang datang tanpa `repeatEnd`).
+Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar, hadiah `streakable === false`, atau tidak ada kabar lanjutan selama `GIFT_SETTLE_MS` (2,5 detik). Timer cadangan ini perlu karena TikTok sering tidak mengirim `repeatEnd`, dan tanpa timer foto pengirim tidak pernah muncul. Rangkaian hadiah yang sama hanya menghasilkan satu foto karena timer lama dibatalkan setiap kali hadiah berikutnya datang.
 
 `big-photo` membawa `giftTier`; klien memasang `public/frames/vipN.png` di atas avatar. Lebar avatar 49,6% dari kotak bingkai (diameter lubang bingkai) dan dipusatkan, jadi foto menutup rapat sampai logam bingkai. Kalau bingkai diubah, jalankan ulang `scripts/extract-frames.py` dan sesuaikan `HOLE_DIAMETER_FRACTION` yang dicetak pada CSS `.big-photo-avatar`.
+
+URL bingkai memakai `?v=FRAME_VERSION` (di `index.html`). Naikkan angka itu setiap kali berkas `public/frames/*.png` diganti, karena OBS Browser Source menyimpan gambar lama di cache dan akan terus menampilkan bingkai versi lama.
 
 ## Sambutan otomatis (auto welcome greeting)
 
@@ -93,7 +95,8 @@ Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol 
 
 ## Uji
 
-- `npm test` → `scripts/test-welcome.js` (24 kasus), `scripts/test-user-info.js` (8 kasus), `scripts/test-tts.js` (16 kasus), `scripts/test-floating.js` (9 kasus).
+- `npm test` → `scripts/test-welcome.js` (24 kasus), `scripts/test-user-info.js` (8 kasus), `scripts/test-tts.js` (16 kasus), `scripts/test-floating.js` (9 kasus), `scripts/test-gift.js` (3 kasus).
+- `scripts/test-gift.js` menjalankan `server.js` sungguhan di port 45871 dengan konektor TikTok palsu (`require.cache`), lalu memeriksa pesan `big-photo`, `giftTier`, dan timer cadangan hadiah.
 - Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).
 
 - `curl localhost:PORT/health` → `{status:'ok', sounds:n}`; rute tak dikenal → 404.

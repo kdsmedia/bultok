@@ -848,20 +848,7 @@
             font-size: 11px;
         }
 
-        .sp-divider {
-            height: 1px;
-            margin: 18px 0 14px;
-            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
-        }
 
-        .sp-section-title {
-            font-size: 10.5px;
-            font-weight: 800;
-            letter-spacing: 0.16em;
-            text-transform: uppercase;
-            color: #8fa6c9;
-            margin-bottom: 10px;
-        }
 
         .sp-switch.compact {
             margin-bottom: 9px;
@@ -872,19 +859,7 @@
             font-weight: 600;
         }
 
-        .sp-inline {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            margin: 4px 0 10px;
-        }
 
-        .sp-inline-label {
-            font-size: 13px;
-            font-weight: 600;
-            color: #d3ddf0;
-        }
 
         .sp-number {
             width: 88px;
@@ -941,23 +916,7 @@
             display: block;
         }
 
-        .sp-history-item {
-            padding: 7px 9px;
-            border-radius: 8px;
-            font-size: 12px;
-            line-height: 1.45;
-            color: #cfdcf3;
-        }
 
-        .sp-history-item + .sp-history-item {
-            border-top: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .sp-history-time {
-            margin-right: 6px;
-            font-size: 10.5px;
-            color: #7c8ead;
-        }
 
         .sp-history-empty {
             padding: 10px;
@@ -1808,13 +1767,11 @@
             photo.lifeTimer = setTimeout(() => removeFloatingPhoto(photo), 30000);
         }
 
-        const FRAME_IMAGES = {
-            1: 'frames/vip1.png',
-            2: 'frames/vip2.png',
-            3: 'frames/vip3.png',
-            4: 'frames/vip4.png',
-            5: 'frames/vip5.png'
-        };
+        // Naikkan FRAME_VERSION bila berkas bingkai diganti, supaya OBS tidak memakai gambar lama dari cache
+        const FRAME_VERSION = 2;
+        const FRAME_IMAGES = Object.fromEntries(
+            [1, 2, 3, 4, 5].map((tier) => [tier, `frames/vip${tier}.png?v=${FRAME_VERSION}`])
+        );
         const bigPhoto = document.getElementById('bigPhoto');
         const bigPhotoAvatar = document.getElementById('bigPhotoAvatar');
         const bigPhotoFrame = document.getElementById('bigPhotoFrame');

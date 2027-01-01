@@ -16,6 +16,8 @@ const DATA_DIR = path.join(__dirname, 'data');
 const TTS_DIR = path.join(DATA_DIR, 'tts');
 const USERNAME_PATTERN = /^@?[a-zA-Z0-9._]{1,24}$/;
 const MAX_PHOTOS_PER_LIKE = 20;
+const GIFT_SETTLE_MS = 2500;
+const pendingGifts = new Map();
 const MAX_QUEUED_SOUNDS = 10;
 const SOUND_FALLBACK_MS = 15000;
 const HEARTBEAT_MS = 30000;
@@ -202,20 +204,7 @@ function handleMemberJoin(data) {
     }
 }
 
-function handleGift(data) {
-    const info = userInfo(data.user);
-    const gift = data.gift || {};
-    const giftName = gift.name || data.giftId || 'gift';
-    const count = Number(data.repeatCount) || 1;
-    const diamonds = (Number(gift.diamondCount) || 0) * count;
-    const tier = giftTier(diamonds);
-
-    // hadiah non-streakable bisa datang tanpa repeatEnd; anggap langsung final
-    const isFinal = Boolean(data.repeatEnd) || gift.streakable === false;
-    if (!isFinal) {
-        console.log(`${info.uniqueId} is sending gift ${giftName} x${count}`);
-        return;
-    }
+function showGiftFrame(info, giftName, count, diamonds, tier) {
     console.log(`${info.uniqueId} has sent gift ${giftName} x${count} (${diamonds} diamond, bingkai VIP ${tier})`);
     broadcast({
         type: 'big-photo',
@@ -227,6 +216,35 @@ function handleGift(data) {
         giftTier: tier
     });
     playSound('winner.mp3');
+}
+
+function handleGift(data) {
+    const info = userInfo(data.user);
+    const gift = data.gift || {};
+    const giftName = gift.name || data.giftId || 'gift';
+    const count = Number(data.repeatCount) || 1;
+    const diamonds = (Number(gift.diamondCount) || 0) * count;
+    const tier = giftTier(diamonds);
+    const key = `${info.uniqueId}:${data.giftId ?? giftName}`;
+
+    const pending = pendingGifts.get(key);
+    if (pending) {
+        clearTimeout(pending);
+        pendingGifts.delete(key);
+    }
+
+    // TikTok tidak selalu mengirim repeatEnd; kalau tidak datang, hadiah terakhir
+    // tetap ditampilkan setelah jeda supaya foto pengirim muncul
+    if (!data.repeatEnd && gift.streakable !== false) {
+        pendingGifts.set(key, setTimeout(() => {
+            pendingGifts.delete(key);
+            showGiftFrame(info, giftName, count, diamonds, tier);
+        }, GIFT_SETTLE_MS));
+        console.log(`${info.uniqueId} is sending gift ${giftName} x${count}`);
+        return;
+    }
+
+    showGiftFrame(info, giftName, count, diamonds, tier);
 }
 
 function handleLike(data) {
