@@ -1146,10 +1146,10 @@
         /* 49.6% = diameter lubang bingkai, agar foto pas sampai ke logam bingkai */
         .big-photo-avatar {
             position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 49.6%;
-            height: 49.6%;
+            top: var(--hole-y, 50%);
+            left: var(--hole-x, 50%);
+            width: var(--hole-size, 50%);
+            height: var(--hole-size, 50%);
             transform: translate(-50%, -50%);
             border-radius: 50%;
             object-fit: cover;
@@ -1176,10 +1176,10 @@
 
         .big-photo-fallback {
             position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 49.6%;
-            height: 49.6%;
+            top: var(--hole-y, 50%);
+            left: var(--hole-x, 50%);
+            width: var(--hole-size, 50%);
+            height: var(--hole-size, 50%);
             transform: translate(-50%, -50%);
             border-radius: 50%;
             display: none;
@@ -1772,6 +1772,15 @@
         const FRAME_IMAGES = Object.fromEntries(
             [1, 2, 3, 4, 5].map((tier) => [tier, `frames/vip${tier}.png?v=${FRAME_VERSION}`])
         );
+        // Letak lubang tiap bingkai dalam persen kotak bingkai; diukur dengan
+        // scripts/measure-frames.py. Foto digambar tepat di lubang ini.
+        const FRAME_LAYOUT = {
+            1: { size: 51.0, x: 50.2, y: 51.8 },
+            2: { size: 49.6, x: 50.1, y: 50.5 },
+            3: { size: 49.4, x: 50.0, y: 50.4 },
+            4: { size: 49.8, x: 50.0, y: 50.8 },
+            5: { size: 50.0, x: 50.1, y: 50.9 }
+        };
         const bigPhoto = document.getElementById('bigPhoto');
         const bigPhotoAvatar = document.getElementById('bigPhotoAvatar');
         const bigPhotoFrame = document.getElementById('bigPhotoFrame');
@@ -1810,6 +1819,10 @@
             bigPhotoFallback.textContent = avatarInitial(userName);
             bigPhotoFallback.classList.toggle('show', !hasPhoto);
             bigPhotoFrame.style.backgroundImage = `url(${FRAME_IMAGES[tier]})`;
+            const layout = FRAME_LAYOUT[tier];
+            bigPhoto.style.setProperty('--hole-size', `${layout.size}%`);
+            bigPhoto.style.setProperty('--hole-x', `${layout.x}%`);
+            bigPhoto.style.setProperty('--hole-y', `${layout.y}%`);
             bigPhoto.title = userName || '';
             bigPhoto.classList.add('show');
             clearTimeout(bigPhotoTimer);

@@ -41,7 +41,11 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 
 Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar, hadiah `streakable === false`, atau tidak ada kabar lanjutan selama `GIFT_SETTLE_MS` (2,5 detik). Timer cadangan ini perlu karena TikTok sering tidak mengirim `repeatEnd`, dan tanpa timer foto pengirim tidak pernah muncul. Rangkaian hadiah yang sama hanya menghasilkan satu foto karena timer lama dibatalkan setiap kali hadiah berikutnya datang.
 
-`big-photo` membawa `giftTier`; klien memasang `public/frames/vipN.png` di atas avatar. Lebar avatar 49,6% dari kotak bingkai (diameter lubang bingkai) dan dipusatkan, jadi foto menutup rapat sampai logam bingkai. Kalau bingkai diubah, jalankan ulang `scripts/extract-frames.py` dan sesuaikan `HOLE_DIAMETER_FRACTION` yang dicetak pada CSS `.big-photo-avatar`.
+`big-photo` membawa `giftTier`; klien memasang `public/frames/vipN.png` di atas avatar.
+
+Letak foto diatur tabel `FRAME_LAYOUT` di `public/index.html`: tiap tingkat punya `size` (diameter lubang + 0,6% supaya tepi foto menyelip di bawah cincin), `x`, dan `y` dalam persen kotak bingkai. Nilainya diukur dari berkas PNG dengan `python3 scripts/measure-frames.py` (tanpa dependensi): skrip mencari bagian transparan yang tertutup bingkai (komponen terbesar = lubang wajah) lalu mencetak tabel siap tempel. `showBigPhoto` menulis tabel itu ke variabel CSS `--hole-size`, `--hole-x`, `--hole-y` pada `#bigPhoto`, dan `.big-photo-avatar` serta `.big-photo-fallback` membacanya.
+
+Jangan menyamakan semua tingkat: lubang VIP 1 lebih rendah dan lebih besar (y 51,8%, 51,0%) daripada VIP 5 (y 50,9%, 50,0%). Kalau bingkai diganti, jalankan `scripts/extract-frames.py` lalu `scripts/measure-frames.py` dan perbarui `FRAME_LAYOUT` + `FRAME_VERSION`.
 
 URL bingkai memakai `?v=FRAME_VERSION` (di `index.html`). Naikkan angka itu setiap kali berkas `public/frames/*.png` diganti, karena OBS Browser Source menyimpan gambar lama di cache dan akan terus menampilkan bingkai versi lama.
 
