@@ -187,6 +187,15 @@ async function main() {
         assert.strictEqual(speaks(events).length, 0);
     });
 
+    await test('bunyi halo (mp3) aktif secara bawaan dan bisa dimatikan', async () => {
+        const { engine } = makeEngine('bunyi-halo');
+        assert.strictEqual(engine.settings().joinSound, true);
+        engine.updateSettings({ joinSound: false });
+        assert.strictEqual(engine.settings().joinSound, false);
+        engine.updateSettings({ joinSound: 'true' });
+        assert.strictEqual(engine.settings().joinSound, true);
+    });
+
     await test('suara bisa dimatikan tanpa mematikan chat', async () => {
         const { engine, chats, events } = makeEngine('tanpa-suara');
         engine.updateSettings({ voice: false });

@@ -388,6 +388,7 @@
         if (els.antiDuplicate) els.antiDuplicate.checked = Boolean(currentSettings.antiDuplicate);
         if (els.chat) els.chat.checked = Boolean(currentSettings.chat);
         if (els.voice) els.voice.checked = Boolean(currentSettings.voice);
+        if (els.joinSound) els.joinSound.checked = currentSettings.joinSound !== false;
         if (els.delay && document.activeElement !== els.delay) els.delay.value = currentSettings.delay || 0;
         if (els.maxQueue && document.activeElement !== els.maxQueue) els.maxQueue.value = currentSettings.maxQueue || 6;
         if (els.engine) els.engine.value = currentSettings.voiceEngine || 'browser';
@@ -458,6 +459,7 @@
         onToggle(els.antiDuplicate, 'antiDuplicate');
         onToggle(els.chat, 'chat');
         onToggle(els.voice, 'voice');
+        onToggle(els.joinSound, 'joinSound');
 
         if (els.delay) {
             els.delay.addEventListener('change', function () {
@@ -580,6 +582,7 @@
         els.antiDuplicate = byId('welcomeAntiDuplicate');
         els.chat = byId('welcomeChat');
         els.voice = byId('welcomeVoice');
+        els.joinSound = byId('welcomeJoinSound');
         els.delay = byId('welcomeDelay');
         els.maxQueue = byId('welcomeMaxQueue');
         els.engine = byId('welcomeEngine');

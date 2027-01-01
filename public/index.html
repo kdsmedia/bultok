@@ -1276,6 +1276,12 @@
                     <span class="sp-switch-text">Suara sambutan</span>
                 </label>
 
+                <label class="sp-switch compact" for="welcomeJoinSound">
+                    <input type="checkbox" id="welcomeJoinSound" checked />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Bunyi halo (mp3)</span>
+                </label>
+
                 <div class="sp-grid2">
                     <div>
                         <span class="sp-mini-label">Mesin suara</span>
@@ -1351,7 +1357,7 @@
         </div>
     </div>
 
-    <script src="welcome.js?v=5"></script>
+    <script src="welcome.js?v=6"></script>
     <script>
         const socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
         let ws = null;

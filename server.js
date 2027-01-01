@@ -185,10 +185,11 @@ function handleMemberJoin(data) {
     }
 
     if (greeted.greeted) {
-        console.log(`Sambutan untuk ${greeted.name || 'tanpa nama'}: ${greeted.text}`);
+        console.log(`Sambutan untuk ${greeted.name || 'tanpa nama'} masuk antrean.`);
     }
-    // suara sambutan menggantikan bunyi hallo.mp3 agar tidak bertumpuk
-    if (!greeted.greeted || !greeted.voice) {
+    const settings = welcome.settings();
+    const voiceGreeting = Boolean(greeted.greeted && settings.voice);
+    if (settings.joinSound && !voiceGreeting) {
         playSound('hallo.mp3');
     }
 }
