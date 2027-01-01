@@ -5,35 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BulTok TikTok Live Stream Interactive | By Sidhanie</title>
     <style>
+        html,
         body {
-    font-family: Arial, sans-serif;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
-    background-image: url('bg/bg0.jpeg'); /* Default background image */
-    background-size: cover; /* Ensure the image covers the entire viewport */
-    background-position: center; /* Center the image */
-    background-repeat: no-repeat; /* Prevent the image from repeating */
-    background-attachment: fixed; /* Make background image fixed */
-    height: 100vh; /* Ensure body takes up the full viewport height */
-    width: 100vw; /* Ensure body takes up the full viewport width */
-}
+            height: 100%;
+            width: 100%;
+        }
 
-/* Adjust for smaller devices */
-@media (max-width: 768px) {
-    body {
-        background-size: cover; /* Ensure background covers the viewport */
-        background-attachment: scroll; /* Disable fixed background on small screens */
-    }
-}
+        html {
+            background-color: #05070c;
+        }
 
-/* Adjust for very small devices, e.g., phones in portrait mode */
-@media (max-width: 480px) {
-    body {
-        background-size: cover; /* Ensure background covers the viewport */
-        background-attachment: scroll; /* Disable fixed background */
-    }
-}
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: transparent;
+        }
+
+        /* Latar dipisah ke lapisan fixed agar tetap menutup penuh saat layar penuh */
+        #bgLayer {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image: url('bg/bg0.jpeg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            transition: background-image 0.25s ease;
+        }
+
+        html:fullscreen,
+        html:-webkit-full-screen {
+            background-color: #05070c;
+        }
 
         /* ---------- Tombol setelan & fullscreen (polos, sengaja samar) ---------- */
         #settingsButton,
@@ -205,10 +211,73 @@
             margin: 3px 0 0;
             font-size: 12px;
             color: #8b97b0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .sp-head-text {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+
+        .sp-live {
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 10px 5px 8px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .sp-led {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #33405a;
+            box-shadow: inset 0 0 3px rgba(0, 0, 0, 0.8);
+            transition: background 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .sp-led.green.on {
+            background: #35e07f;
+            box-shadow: 0 0 0 3px rgba(53, 224, 127, 0.16), 0 0 10px rgba(53, 224, 127, 0.85);
+        }
+
+        .sp-led.red.on {
+            background: #ff5b5b;
+            box-shadow: 0 0 0 3px rgba(255, 91, 91, 0.16), 0 0 10px rgba(255, 91, 91, 0.85);
+        }
+
+        .sp-led.pending {
+            animation: ledBlink 1s ease-in-out infinite;
+        }
+
+        @keyframes ledBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.25; }
+        }
+
+        .sp-live-text {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+            color: #8b97b0;
+            white-space: nowrap;
+        }
+
+        .sp-live.connected .sp-live-text {
+            color: #6ff0a8;
+        }
+
+        .sp-live.down .sp-live-text {
+            color: #ff9a9a;
         }
 
         .sp-close {
-            margin-left: auto;
+            margin-left: 2px;
             flex: none;
             width: 34px;
             height: 34px;
@@ -1163,6 +1232,8 @@
     </style>
 </head>
 <body>
+    <div id="bgLayer" aria-hidden="true"></div>
+
     <!-- Settings & Fullscreen -->
     <button id="fullscreenButton" type="button" aria-label="Layar penuh" title="Layar penuh (F)">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1186,9 +1257,14 @@
     <div id="settingsPopup" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
         <div class="sp-header">
             <div class="sp-badge">&#9881;</div>
-            <div>
+            <div class="sp-head-text">
                 <h2 class="sp-title" id="settingsTitle">Pengaturan</h2>
-                <p class="sp-sub">Hubungkan overlay ke live TikTok</p>
+                <p class="sp-sub" id="settingsSubtitle">Overlay TikTok</p>
+            </div>
+            <div class="sp-live" id="liveIndicator">
+                <span class="sp-led green" id="ledLive" title="Hijau: live terhubung"></span>
+                <span class="sp-led red on" id="ledDown" title="Merah: live terputus"></span>
+                <span class="sp-live-text" id="liveStatusText">Belum terhubung</span>
             </div>
             <button type="button" class="sp-close" id="closeButtonTop" aria-label="Tutup pengaturan">&#10005;</button>
         </div>
@@ -1447,6 +1523,7 @@
             };
 
             ws.onclose = () => {
+                setLiveIndicator('error', { username: lastUsername });
                 // cukup sekali per gangguan, agar tidak menutupi overlay terus-menerus
                 if (!reconnectNoticeShown) {
                     reconnectNoticeShown = true;
@@ -1527,14 +1604,60 @@
             });
         });
 
+        const liveIndicator = document.getElementById('liveIndicator');
+        const ledLive = document.getElementById('ledLive');
+        const ledDown = document.getElementById('ledDown');
+        const liveStatusText = document.getElementById('liveStatusText');
+
+        function setLiveIndicator(state, data) {
+            const username = (data && data.username) || lastUsername || '';
+            const label = username ? `@${String(username).replace(/^@/, '')}` : 'live';
+            const connected = state === 'connected';
+            const pending = state === 'connecting' || state === 'reconnecting';
+
+            liveIndicator.classList.toggle('connected', connected);
+            liveIndicator.classList.toggle('down', !connected);
+
+            ledLive.classList.toggle('on', connected);
+            ledLive.classList.remove('pending');
+            ledDown.classList.toggle('on', !connected);
+            ledDown.classList.toggle('pending', pending);
+
+            let short;
+            if (connected) {
+                short = 'Terhubung';
+            } else if (pending) {
+                const attempt = data && data.attempt ? ` (${data.attempt})` : '';
+                short = `${state === 'reconnecting' ? 'Ulang' : 'Sambung'}${attempt}`;
+            } else if (state === 'ended') {
+                short = 'Berakhir';
+            } else {
+                short = 'Terputus';
+            }
+            liveStatusText.textContent = short;
+            liveIndicator.title = connected
+                ? `Live ${label} terhubung`
+                : `Live ${label}: ${short.toLowerCase()}`;
+        }
+
         function handleStatus(data) {
+            setLiveIndicator(data.state, data);
             switch (data.state) {
                 case 'connecting':
                 case 'connected':
                     // info koneksi sengaja tidak ditampilkan agar overlay tetap bersih
                     setStatus('');
                     break;
+                case 'reconnecting':
+                    setStatus(
+                        `Koneksi TikTok terputus, menyambung ulang otomatis (percobaan ${data.attempt || 1})...`,
+                        true,
+                        true
+                    );
+                    break;
                 case 'ended':
+                    setStatus(data.message || 'Live sudah berakhir.', true);
+                    break;
                 case 'error':
                     setStatus(data.message || 'Live tidak tersedia.', true);
                     break;
@@ -1814,12 +1937,12 @@
         const enableBackground = document.getElementById('enableBackground');
         const backgroundSelect = document.getElementById('backgroundSelect');
 
+        const bgLayer = document.getElementById('bgLayer');
+
         function applyBackground() {
-            if (enableBackground.checked) {
-                document.body.style.backgroundImage = `url(${backgroundSelect.value})`;
-            } else {
-                document.body.style.backgroundImage = 'none';
-            }
+            bgLayer.style.backgroundImage = enableBackground.checked
+                ? `url(${backgroundSelect.value})`
+                : 'none';
         }
 
         enableBackground.addEventListener('change', applyBackground);

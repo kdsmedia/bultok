@@ -83,6 +83,14 @@ const soundMapping = buildSoundMapping();
 
 let tiktokLiveConnection = null;
 let liveUsername = null;
+let desiredUsername = null;
+let liveStatus = 'idle';
+let reconnectAttempts = 0;
+let reconnectTimer = null;
+
+const MAX_RECONNECT_ATTEMPTS = 30;
+const RECONNECT_BASE_MS = 3000;
+const RECONNECT_MAX_MS = 60000;
 
 // Antrean suara: satu suara diputar bergantian agar tidak saling menimpa
 const soundQueue = [];
@@ -263,12 +271,26 @@ function handleChat(data) {
 
 function registerHandlers(connection) {
     connection.on('connected', (state) => console.log(`Hurray! Connected! roomId ${state.roomId}`));
-    connection.on('disconnected', () => console.log('Disconnected :('));
-    connection.on('error', (err) => console.error('TikTok connection error:', (err && err.message) || err));
+    connection.on('disconnected', () => {
+        console.log('Disconnected :(');
+        if (connection !== tiktokLiveConnection) {
+            return;
+        }
+        tiktokLiveConnection = null;
+        liveUsername = null;
+        welcome.setChatAvailable(false);
+        scheduleReconnect('koneksi terputus');
+    });
+    connection.on('error', (err) => {
+        console.error('TikTok connection error:', (err && err.message) || err);
+        if (connection === tiktokLiveConnection) {
+            scheduleReconnect('error koneksi');
+        }
+    });
     connection.on('streamEnd', () => {
         console.log('Stream ended');
-        broadcast({ type: 'status', state: 'ended', message: 'Live sudah berakhir.' });
-        disconnectLive();
+        disconnectLive({ forget: true });
+        setLiveStatus('ended', { message: 'Live sudah berakhir.' });
     });
     connection.on('member', handleMemberJoin);
     connection.on('gift', handleGift);
@@ -281,8 +303,28 @@ function registerHandlers(connection) {
     });
 }
 
-function disconnectLive() {
+function setLiveStatus(state, extra = {}) {
+    liveStatus = state;
+    broadcast({ type: 'status', state, username: liveUsername || desiredUsername, ...extra });
+}
+
+function clearReconnect() {
+    if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
+    reconnectAttempts = 0;
+}
+
+function disconnectLive(options = {}) {
+    if (options.forget) {
+        desiredUsername = null;
+        clearReconnect();
+    }
     if (!tiktokLiveConnection) {
+        if (options.forget) {
+            setLiveStatus('idle');
+        }
         return;
     }
     const connection = tiktokLiveConnection;
@@ -292,6 +334,72 @@ function disconnectLive() {
     Promise.resolve()
         .then(() => connection.disconnect())
         .catch((err) => console.error('Failed to disconnect:', err && err.message));
+}
+
+function scheduleReconnect(reason) {
+    if (!desiredUsername || reconnectTimer) {
+        return;
+    }
+    if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+        console.log(`Sambung ulang otomatis menyerah setelah ${reconnectAttempts} percobaan.`);
+        setLiveStatus('error', {
+            message: 'Gagal menyambung ulang otomatis. Tekan Hubungkan lagi.'
+        });
+        return;
+    }
+    reconnectAttempts += 1;
+    const delay = Math.min(RECONNECT_BASE_MS * 2 ** (reconnectAttempts - 1), RECONNECT_MAX_MS);
+    console.log(
+        `Menyambung ulang @${desiredUsername} dalam ${Math.round(delay / 1000)} detik ` +
+        `(percobaan ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS}) — ${reason}`
+    );
+    setLiveStatus('reconnecting', {
+        attempt: reconnectAttempts,
+        message: `Menyambung ulang otomatis (percobaan ${reconnectAttempts})`
+    });
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        attemptReconnect();
+    }, delay);
+}
+
+async function attemptReconnect() {
+    if (!desiredUsername) {
+        return;
+    }
+    try {
+        await openLiveConnection(desiredUsername, { reconnecting: true });
+    } catch (err) {
+        console.error('Sambung ulang gagal:', err && err.message);
+        disconnectLive();
+        scheduleReconnect('sambung ulang gagal');
+    }
+}
+
+async function openLiveConnection(username, options = {}) {
+    disconnectLive();
+    liveUsername = username;
+    if (options.reconnecting) {
+        setLiveStatus('reconnecting', {
+            attempt: reconnectAttempts,
+            message: `Menyambung ulang otomatis (percobaan ${reconnectAttempts})`
+        });
+    } else {
+        setLiveStatus('connecting');
+    }
+    console.log('Connecting to TikTok with username:', username);
+
+    const connection = new TikTokLiveConnection(username);
+    tiktokLiveConnection = connection;
+    registerHandlers(connection);
+
+    const state = await connection.connect();
+    console.log(`Connected to roomId ${state.roomId}`);
+    welcome.setChatAvailable(true);
+    reconnectAttempts = 0;
+    setLiveStatus('connected', { roomId: state.roomId });
+    broadcast(welcomeState());
+    return state;
 }
 
 async function connectToLive(ws, username) {
@@ -306,30 +414,18 @@ async function connectToLive(ws, username) {
         return;
     }
 
-    disconnectLive();
-    liveUsername = normalized;
-    broadcast({ type: 'status', state: 'connecting', username: normalized });
-    console.log('Connecting to TikTok with username:', normalized);
-
-    const connection = new TikTokLiveConnection(normalized);
-    tiktokLiveConnection = connection;
-    registerHandlers(connection);
+    desiredUsername = normalized;
+    clearReconnect();
 
     try {
-        const state = await connection.connect();
-        console.log(`Connected to roomId ${state.roomId}`);
-        welcome.setChatAvailable(true);
-        broadcast({ type: 'status', state: 'connected', username: normalized, roomId: state.roomId });
-        broadcast(welcomeState());
+        await openLiveConnection(normalized);
     } catch (err) {
         console.error('Failed to connect:', err && err.message);
-        broadcast({
-            type: 'status',
-            state: 'error',
-            username: normalized,
+        disconnectLive();
+        setLiveStatus('error', {
             message: (err && err.message) || 'Gagal terhubung ke live TikTok.'
         });
-        disconnectLive();
+        scheduleReconnect('sambungan awal gagal');
     }
 }
 
@@ -358,8 +454,9 @@ wss.on('connection', (ws) => {
 
     send(ws, {
         type: 'status',
-        state: tiktokLiveConnection ? 'connected' : 'idle',
-        username: liveUsername
+        state: liveStatus,
+        username: liveUsername || desiredUsername,
+        attempt: reconnectAttempts || undefined
     });
 
     send(ws, welcomeState());
