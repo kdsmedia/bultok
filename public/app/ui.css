@@ -59,7 +59,7 @@ body.sid {
 .sid-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 9px;
     border: 0; cursor: pointer; font-weight: 700; font-size: 14px;
-    padding: 12px 18px; border-radius: 12px; color: #04121c;
+    padding: 12px 18px; border-radius: 12px; color: #04121c; text-decoration: none;
     background: linear-gradient(160deg, #9af0ff, var(--sid-accent) 45%, #18b9e6);
     box-shadow: 0 12px 26px -14px rgba(53, 214, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.55);
     transition: transform 0.15s ease, filter 0.15s ease;

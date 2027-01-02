@@ -181,12 +181,14 @@ async function main() {
         assert.strictEqual(allowed.status, 200);
     });
 
-    await test('akun pemilik aplikasi diakui sebagai administrator', () => {
+    await test('hanya appsidhanie@gmail.com yang diakui sebagai administrator', () => {
         const config = require('../lib/config');
-        assert.strictEqual(config.isAdminEmail('appsidhanieofficial@gmail.com'), true);
         assert.strictEqual(config.isAdminEmail('appsidhanie@gmail.com'), true);
+        assert.strictEqual(config.isAdminEmail('appsidhanieofficial@gmail.com'), false,
+            'akun lain tidak boleh dianggap admin');
         assert.strictEqual(config.isAdminEmail('pengguna@gmail.com'), false);
         assert.strictEqual(config.isAdminEmail(''), false);
+        assert.strictEqual(config.ADMIN_EMAILS.length, 1, 'hanya satu akun administrator');
     });
 
     await test('dashboard pengguna tersedia dan alamat lama dialihkan', async () => {

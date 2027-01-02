@@ -270,6 +270,30 @@ async function main() {
         assert.strictEqual(owner.status, 200);
     });
 
+    await test('akun selain appsidhanie@gmail.com tidak mendapat hak admin sama sekali', async () => {
+        const lain = await session.login(PORT, privateKey, {
+            id: 'google-panel-lain',
+            email: 'appsidhanieofficial@gmail.com',
+            name: 'Akun Lain'
+        });
+        const me = await session.api(PORT, '/auth/me', { cookie: lain.cookie });
+        assert.strictEqual(me.status, 200);
+        assert.strictEqual(me.body.user.admin, false, 'akun lain bukan administrator');
+
+        const page = await fetch(`http://127.0.0.1:${PORT}/admin.html`, {
+            redirect: 'manual',
+            headers: { cookie: lain.cookie }
+        });
+        assert.strictEqual(page.status, 302);
+        assert.strictEqual(page.headers.get('location'), '/dashboard.html');
+
+        const denied = await session.api(PORT, '/admin/overview', { cookie: lain.cookie });
+        assert.strictEqual(denied.status, 403);
+
+        const owner = await session.api(PORT, '/auth/me', { cookie: admin.cookie });
+        assert.strictEqual(owner.body.user.admin, true, 'appsidhanie@gmail.com tetap admin');
+    });
+
     await test('dashboard hanya menampilkan tautan admin untuk administrator', async () => {
         const html = await (await fetch(`http://127.0.0.1:${PORT}/dashboard.html`)).text();
         assert.ok(html.includes("href=\"/admin.html\""), 'tautan admin harus ada di markup');
