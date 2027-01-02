@@ -1637,7 +1637,6 @@
         const socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
         let ws = null;
         let reconnectTimer = null;
-        let reconnectNoticeShown = false;
         let lastUsername = localStorage.getItem('bultok:username') || null;
 
         const audio = new Audio();
@@ -2298,19 +2297,14 @@
 
             ws.onopen = () => {
                 console.log('WebSocket connection established.');
-                reconnectNoticeShown = false;
                 if (lastUsername) {
                     sendMessage({ type: 'connect', username: lastUsername });
                 }
             };
 
             ws.onclose = () => {
+                // Tanpa blok teks: LED merah sudah menunjukkan server terputus.
                 setLiveIndicator('error', { username: lastUsername });
-                // cukup sekali per gangguan, agar tidak menutupi overlay terus-menerus
-                if (!reconnectNoticeShown) {
-                    reconnectNoticeShown = true;
-                    setStatus('Koneksi ke server terputus, mencoba menghubungkan ulang...', true);
-                }
                 clearTimeout(reconnectTimer);
                 reconnectTimer = setTimeout(connectSocket, 3000);
             };
@@ -2420,7 +2414,8 @@
             } else {
                 detail = 'terputus';
             }
-            liveIndicator.title = `Live ${label} ${detail}`;
+            const note = data && data.message ? ` — ${data.message}` : '';
+            liveIndicator.title = `Live ${label} ${detail}${note}`;
         }
 
         function handleStatus(data) {
@@ -2432,11 +2427,11 @@
                     setStatus('');
                     break;
                 case 'reconnecting':
-                    // Pesan dari server dipakai bila ada: bisa berisi alasan
-                    // (misalnya layanan tanda tangan sedang membatasi).
+                    // Overlay harus tetap bersih: gangguan sambung ulang cukup
+                    // ditandai LED merah berkedip. Teks hanya muncul bila ada
+                    // yang benar-benar perlu ditindak (layanan tanda tangan).
                     setStatus(
-                        data.message
-                            || `Koneksi TikTok terputus, menyambung ulang otomatis (percobaan ${data.attempt || 1})...`,
+                        /tanda tangan/i.test(String(data.message || '')) ? data.message : '',
                         true,
                         true
                     );
