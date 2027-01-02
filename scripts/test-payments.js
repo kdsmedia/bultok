@@ -97,7 +97,7 @@ async function main() {
         const list = result.body.packages.map((item) => ({ days: item.days, price: item.price }));
         assert.deepStrictEqual(list, [
             { days: 7, price: 25000 },
-            { days: 15, price: 6000 },
+            { days: 15, price: 60000 },
             { days: 30, price: 90000 }
         ]);
     });

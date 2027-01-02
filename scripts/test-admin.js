@@ -153,7 +153,7 @@ async function main() {
         await session.api(PORT, '/admin/packages/PKG-P15', {
             cookie: admin.cookie,
             method: 'PATCH',
-            body: { price: 6000 }
+            body: { price: 60000 }
         });
     });
 

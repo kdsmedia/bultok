@@ -58,6 +58,8 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 
 `public/dashboard.html` adalah halaman utama pengguna: bilah status langganan (sisa masa aktif, mulai, berakhir, plus bilah progres), daftar paket ringkas, kartu pembayaran QRIS, kunci koneksi OBS, lalu riwayat pembelian selebar halaman. Di layar sempit kolom bertumpuk, angka status menjadi baris label-nilai, dan riwayat berubah menjadi baris dua tingkat dengan lencana status pendek — semuanya lewat CSS, tanpa duplikasi markup.
 
+Halaman admin sengaja tidak ditautkan dari dashboard maupun halaman lain: alamatnya diketahui administrator sendiri, dan setiap rute `/api/admin/*` tetap menolak akun non-admin.
+
 Zoom dimatikan di halaman akun (`SID.lockZoom()` menahan Ctrl+roda, Ctrl +/−/0, dan gesture Safari; `touch-action: pan-x pan-y` di `ui.css` menahan pinch dan double-tap). Kalau suatu saat zoom perlu dibuka lagi, hapus pemanggilan `SID.lockZoom()` di halaman terkait.
 
 ## Lingkungan pengembangan
@@ -116,7 +118,7 @@ Webhook `POST /api/payments/webhook` menolak semua callback bila rahasia webhook
 
 ### Admin Panel
 
-`public/admin.html` (hanya untuk `appsidhanie@gmail.com`, bisa diubah lewat `ADMIN_EMAILS`) berisi lima blok: manajemen pembelian & transaksi (filter status, pencarian ID/nama/email, detail, konfirmasi, tolak), daftar pengguna, daftar paket, pengelolaan API key, dan log aktivitas. Semua rute `/api/admin/*` memakai `requireAdmin`; percobaan akses non-admin dicatat sebagai `AKSES_ADMIN_DITOLAK`. Setiap konfirmasi, penolakan, perubahan paket, dan pengelolaan kunci masuk `data/admin-logs.json`.
+`public/admin.html` (hanya untuk akun administrator pada `ADMIN_EMAILS`) berisi lima blok: manajemen pembelian & transaksi (filter status, pencarian ID/nama/email, detail, konfirmasi, tolak), daftar pengguna, daftar paket, pengelolaan API key, dan log aktivitas. Semua rute `/api/admin/*` memakai `requireAdmin`; percobaan akses non-admin dicatat sebagai `AKSES_ADMIN_DITOLAK`. Setiap konfirmasi, penolakan, perubahan paket, dan pengelolaan kunci masuk `data/admin-logs.json`.
 
 ### Langkah di luar kode (wajib sekali)
 

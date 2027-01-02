@@ -197,6 +197,7 @@ async function main() {
         assert.ok(html.includes('/app/client.js'), 'aset bersama harus dimuat');
         assert.ok(html.includes('user-scalable=no'), 'zoom halaman harus dikunci');
         assert.ok(html.includes('SID.lockZoom()'), 'pengunci zoom harus dipanggil');
+        assert.ok(!html.includes('/admin.html'), 'dashboard tidak boleh menautkan halaman admin');
 
         const legacy = await fetch(`http://127.0.0.1:${PORT}/paket.html`, { redirect: 'manual' });
         assert.strictEqual(legacy.status, 301);
