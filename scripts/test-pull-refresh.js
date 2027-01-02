@@ -12,6 +12,11 @@ const blockEnd = html.indexOf(END, blockStart);
 assert(blockStart !== -1 && blockEnd !== -1, 'blok tarik-untuk-muat-ulang tidak ditemukan di index.html');
 const block = html.slice(blockStart, blockEnd);
 
+const buttonStart = html.indexOf("const refreshButton = document.getElementById('refreshButton');");
+const buttonEnd = html.indexOf("document.getElementById('settingsButton')", buttonStart);
+assert(buttonStart !== -1 && buttonEnd !== -1, 'wiring tombol muat ulang tidak ditemukan di index.html');
+const buttonSnippet = html.slice(buttonStart, buttonEnd);
+
 let passed = 0;
 let failed = 0;
 
@@ -90,19 +95,38 @@ function createHarness(options = {}) {
         win.PointerEvent = function PointerEvent() {};
     }
 
+    const docElements = new Map();
     const doc = {
         scrollingElement: { scrollTop: options.scrollY || 0 },
-        documentElement: { scrollTop: options.scrollY || 0 }
+        documentElement: { scrollTop: options.scrollY || 0 },
+        getElementById(id) {
+            if (!docElements.has(id)) {
+                const handlers = {};
+                docElements.set(id, {
+                    id,
+                    handlers,
+                    addEventListener(type, handler) {
+                        handlers[type] = handler;
+                    },
+                    fire(type, event) {
+                        if (handlers[type]) {
+                            handlers[type](event || {});
+                        }
+                    }
+                });
+            }
+            return docElements.get(id);
+        }
     };
 
     const factory = new Function(
         'window',
         'document',
-        `${block}\nreturn { pullEnd, pullCancel, trigger: () => PULL_TRIGGER };`
+        `${block}\n${buttonSnippet}\nreturn { pullEnd, pullCancel, reloadPage, trigger: () => PULL_TRIGGER };`
     );
     const api = factory(win, doc);
 
-    return { win, api, reloads, listeners };
+    return { win, doc, api, reloads, listeners };
 }
 
 async function run() {
@@ -259,6 +283,35 @@ async function run() {
         pinch.win.dispatch('touchmove', move2);
         pinch.win.dispatch('touchend', move2);
         assert.strictEqual(pinch.reloads.length, 0, 'pinch-zoom memicu reload');
+    });
+
+    await test('tombol muat ulang tersedia di samping ikon layar penuh', () => {
+        assert(html.includes('id="refreshButton"'), 'tombol muat ulang tidak ada');
+        assert(/aria-label="Muat ulang halaman"/.test(html), 'tombol muat ulang tanpa label aksesibilitas');
+        assert(/title="Muat ulang halaman"/.test(html), 'tombol muat ulang tanpa tooltip');
+        assert(/id="refreshButton"[\s\S]{0,400}<svg/.test(html), 'ikon tombol muat ulang tidak ada');
+        assert(/#refreshButton \{\s*right: 136px;\s*\}/.test(html), 'posisi tombol muat ulang tidak di samping fullscreen');
+        assert(/#fullscreenButton \{\s*right: 78px;\s*\}/.test(html), 'posisi tombol fullscreen berubah');
+        assert(/#settingsButton,\s*#refreshButton,\s*#fullscreenButton \{/.test(html), 'gaya tombol tidak seragam');
+        assert(/#refreshButton svg,\s*#fullscreenButton svg \{/.test(html), 'ukuran ikon tombol tidak seragam');
+        assert(/#refreshButton:hover/.test(html), 'efek hover tombol muat ulang tidak ada');
+        assert(/reloadPage\(\)/.test(buttonSnippet), 'tombol tidak memanggil muat ulang');
+    });
+
+    await test('tombol muat ulang memakai kunci yang sama dengan tarikan', () => {
+        assert(/function reloadPage\(\)[\s\S]{0,160}if \(pullLoading\)[\s\S]{0,120}pullLoading = true;/.test(block), 'reloadPage tanpa kunci');
+        assert(/pullEnd\(\)[\s\S]{0,400}reloadPage\(\)/.test(block), 'tarikan tidak memakai reloadPage');
+        assert(/event\.preventDefault\(\)[\s\S]{0,80}reloadPage\(\)/.test(buttonSnippet), 'klik tombol tidak dicegah defaultnya');
+    });
+
+    await test('klik tombol muat ulang bekerja dan tidak berulang', () => {
+        const { doc, reloads } = createHarness();
+        const button = doc.getElementById('refreshButton');
+        assert(button, 'tombol muat ulang tidak terpasang');
+        button.fire('click', { preventDefault() {} });
+        assert.strictEqual(reloads.length, 1, `reload dipanggil ${reloads.length} kali`);
+        button.fire('click', { preventDefault() {} });
+        assert.strictEqual(reloads.length, 1, 'klik kedua masih memicu muat ulang');
     });
 
     console.log(`\n${passed} lulus, ${failed} gagal`);

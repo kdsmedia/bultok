@@ -43,8 +43,9 @@
             background-color: #05070c;
         }
 
-        /* ---------- Tombol setelan & fullscreen (polos, sengaja samar) ---------- */
+        /* ---------- Tombol setelan, muat ulang & fullscreen (polos, sengaja samar) ---------- */
         #settingsButton,
+        #refreshButton,
         #fullscreenButton {
             position: fixed;
             bottom: 20px;
@@ -74,6 +75,11 @@
             right: 78px;
         }
 
+        #refreshButton {
+            right: 136px;
+        }
+
+        #refreshButton svg,
         #fullscreenButton svg {
             width: 22px;
             height: 22px;
@@ -94,12 +100,14 @@
         }
 
         #settingsButton:hover,
+        #refreshButton:hover,
         #fullscreenButton:hover {
             color: rgba(255, 255, 255, 0.9);
             transform: scale(1.06);
         }
 
         #settingsButton:active,
+        #refreshButton:active,
         #fullscreenButton:active {
             transform: scale(0.95);
         }
@@ -1033,6 +1041,7 @@
             #settingsPopup,
             #overlay,
             #settingsButton,
+            #refreshButton,
             #fullscreenButton,
             .sp-btn,
             .sp-thumb,
@@ -1245,6 +1254,13 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
             <path class="fs-enter" d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4" />
             <path class="fs-exit" d="M9 4v4a1 1 0 0 1-1 1H4M15 4v4a1 1 0 0 0 1 1h4M9 20v-4a1 1 0 0 0-1-1H4M15 20v-4a1 1 0 0 1 1-1h4" />
+        </svg>
+    </button>
+    <button id="refreshButton" type="button" aria-label="Muat ulang halaman" title="Muat ulang halaman">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
         </svg>
     </button>
     <button id="settingsButton" type="button" aria-label="Pengaturan" title="Pengaturan">&#9881;</button>
@@ -3031,17 +3047,23 @@
             pullDistance = 0;
         }
 
+        function reloadPage() {
+            if (pullLoading) {
+                return;
+            }
+            pullLoading = true;     // kunci sampai halaman benar-benar dimuat ulang
+            window.location.reload();
+        }
+
         function pullEnd() {
             if (!pullStart) {
                 return;
             }
             const triggered = pullActive && pullDistance >= PULL_TRIGGER && !pullLoading;
             pullCancel();
-            if (!triggered) {
-                return;
+            if (triggered) {
+                reloadPage();
             }
-            pullLoading = true;     // kunci sampai halaman benar-benar dimuat ulang
-            window.location.reload();
         }
 
         // Pointer Events mencakup mouse, sentuh, dan stylus; tetap aktif saat bilah
@@ -3187,6 +3209,14 @@
         document.addEventListener('fullscreenchange', syncFullscreenButton);
         document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
         syncFullscreenButton();
+
+        const refreshButton = document.getElementById('refreshButton');
+        if (refreshButton) {
+            refreshButton.addEventListener('click', (event) => {
+                event.preventDefault();
+                reloadPage();
+            });
+        }
 
         document.getElementById('settingsButton').addEventListener('click', openSettings);
         document.getElementById('closeButton').addEventListener('click', closeSettings);
