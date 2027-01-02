@@ -40,6 +40,10 @@ BODY_CHROMA = 0.35     # permata/logam berwarna ikut jadi inti walau agak gelap
 BODY_CHROMA_DISTANCE = 90.0
 HALO_RADIUS = 6        # piksel kanvas: sisa bayangan di luar radius ini dibuang
 MIN_BLOB_AREA = 100  # bingkai/kilau desain; bercak lebih kecil dibuang
+# Sisa cincin yang terlepas di bawah pita selalu dibuang: tidak ada objek
+# yang boleh melayang di area tengah-bawah pita, berapa pun ukurannya.
+UNDER_RIBBON_TOP = 0.70  # persen tinggi kanvas: mulai dari sini dianggap bawah pita
+UNDER_RIBBON_HALF = 0.22  # persen lebar kanvas: setengah lebar area tengah
 HOLE_MARGIN = 0.6    # piksel: lubang dimulai sedikit di dalam logam
 HOLE_OVERLAP = 0.5   # persen: foto menyalip sedikit ke bawah logam
 
@@ -100,7 +104,7 @@ def hole_ellipse(band):
 
 
 def components(mask):
-    """Label komponen 8-terhubung; kembalikan daftar (label, ukuran)."""
+    """Label komponen 8-terhubung; kembalikan daftar (label, ukuran, cx, cy)."""
     height, width = mask.shape
     labels = np.zeros((height, width), np.int32)
     found = []
@@ -113,17 +117,26 @@ def components(mask):
             labels[y, x] = current
             queue = deque([(y, x)])
             size = 0
+            sum_x = 0
+            sum_y = 0
             while queue:
                 cy, cx = queue.popleft()
                 size += 1
+                sum_x += cx
+                sum_y += cy
                 for dy in (-1, 0, 1):
                     for dx in (-1, 0, 1):
                         ny, nx = cy + dy, cx + dx
                         if 0 <= ny < height and 0 <= nx < width and mask[ny, nx] and not labels[ny, nx]:
                             labels[ny, nx] = current
                             queue.append((ny, nx))
-            found.append((current, size))
+            found.append((current, size, sum_x / size, sum_y / size))
     return labels, found
+
+
+def under_ribbon(cx, cy):
+    """True bila titik berada di area tengah-bawah pita (di bawah cincin)."""
+    return cy >= UNDER_RIBBON_TOP * CANVAS and abs(cx - CANVAS / 2.0) <= UNDER_RIBBON_HALF * CANVAS
 
 
 def dilate(mask, radius):
@@ -196,16 +209,25 @@ for tier, f in frames.items():
     # buang selaput dan bercak: hanya komponen besar yang disimpan
     labels, found = components(alpha > 0.5)
     keep = np.zeros(labels.shape, bool)
-    for label, size in found:
+    for label, size, comp_cx, comp_cy in found:
         if size >= MIN_BLOB_AREA:
             keep |= labels == label
     alpha = np.where(keep, alpha, 0)
+
+    # sisa cincin yang benar-benar terlepas (ada celah kosong) di area bawah pita
+    # dibuang: pita harus menutupi cincin tanpa lengkungan yang menyembul
+    labels, found = components(alpha > 0)
+    if found:
+        biggest = max(found, key=lambda item: item[1])[0]
+        for label, size, comp_cx, comp_cy in found:
+            if label != biggest and size >= 4 and under_ribbon(comp_cx, comp_cy):
+                alpha[labels == label] = 0
 
     # tutup lubang kecil di dalam logam (lubang wajah jauh lebih besar)
     transparent = alpha < 0.5
     labels, found = components(transparent)
     edge_labels = set(labels[0]) | set(labels[-1]) | set(labels[:, 0]) | set(labels[:, -1])
-    for label, size in found:
+    for label, size, comp_cx, comp_cy in found:
         if label not in edge_labels and size < 2000:
             alpha[labels == label] = 1.0
 
