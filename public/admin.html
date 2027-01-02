@@ -59,6 +59,7 @@
             display: flex; align-items: center; justify-content: center; text-align: center;
             min-height: 44px; padding: 8px 10px; line-height: 1.25; letter-spacing: 0.3px;
             font-size: 12px; border-radius: 12px;
+            white-space: normal; overflow-wrap: break-word; word-break: normal; hyphens: auto;
         }
 
         /* ---------- kepala panel ---------- */
@@ -156,7 +157,8 @@
         /* ---------- penyesuaian layar ---------- */
         @media (max-width: 980px) {
             .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .sid-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .sid-tabs { gap: 6px; }
+            .sid-tab { padding: 8px 6px; font-size: 11.5px; letter-spacing: 0.2px; }
             .table-wrap { overflow: visible; }
             table.sid-table, table.sid-table tbody, table.sid-table tr, table.sid-table td { display: block; width: 100%; }
             table.sid-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -188,13 +190,8 @@
             .topbar { gap: 12px; }
             .who { width: 100%; justify-content: space-between; }
             .who .who-meta { flex: 1 1 auto; }
-            .sid-tabs {
-                grid-auto-flow: column; grid-template-columns: none;
-                grid-auto-columns: max-content; overflow-x: auto; padding-bottom: 4px;
-                scrollbar-width: none;
-            }
-            .sid-tabs::-webkit-scrollbar { display: none; }
-            .sid-tab { padding: 8px 14px; }
+            .sid-tabs { gap: 5px; }
+            .sid-tab { padding: 7px 4px; font-size: 10px; line-height: 1.2; letter-spacing: 0; min-height: 40px; }
             .sid-toolbar .admin-input, .sid-toolbar .admin-select, .sid-toolbar .sid-btn { flex: 1 1 100%; width: 100%; }
             .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .stat { min-height: 0; padding: 12px 14px; }
