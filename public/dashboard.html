@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
     <title>BULTOK - Dashboard</title>
     <link rel="stylesheet" href="/app/ui.css">
     <link rel="icon" href="/icon/favicon.ico" sizes="any">
@@ -12,124 +12,219 @@
     <meta name="theme-color" content="#0b1a2e">
 
     <style>
-        .topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
-        .who { display: flex; align-items: center; gap: 12px; }
-        .who img, .who .initial { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: linear-gradient(145deg, #1b2436, #0b1220); display: grid; place-items: center; font-weight: 800; color: var(--sid-accent); }
-        .who .name { font-weight: 700; font-size: 14px; }
-        .who .email { font-size: 12px; color: var(--sid-muted); }
-        .two { display: grid; gap: 18px; grid-template-columns: 1.1fr 0.9fr; align-items: start; }
-        @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
-        .pay-wrap { display: grid; gap: 16px; grid-template-columns: 220px 1fr; align-items: start; }
-        @media (max-width: 620px) { .pay-wrap { grid-template-columns: 1fr; } }
+        body.sid.dash { padding: 0; min-height: 100vh; -webkit-text-size-adjust: 100%; }
+
+        .topbar {
+            position: sticky; top: 0; z-index: 30;
+            background: rgba(7, 11, 20, 0.86);
+            backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--sid-line);
+        }
+        .topbar-in {
+            max-width: 1060px; margin: 0 auto; padding: 9px 18px;
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        }
+        .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .brand img { width: 34px; height: 34px; border-radius: 10px; display: block; }
+        .brand .mark { font-size: 14px; font-weight: 800; letter-spacing: 2.4px; line-height: 1.1; }
+        .brand .sub { font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--sid-muted); }
+        .who { display: flex; align-items: center; gap: 10px; }
+        .who .avatar {
+            width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
+            background: linear-gradient(145deg, #1b2436, #0b1220);
+            display: grid; place-items: center; font-size: 12.5px; font-weight: 800; color: var(--sid-accent);
+        }
+        .who .name { font-size: 12.5px; font-weight: 700; line-height: 1.25; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .who .email { font-size: 10.5px; color: var(--sid-muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        @media (max-width: 620px) { .who .meta { display: none; } }
+
+        .main { max-width: 1060px; margin: 0 auto; padding: 18px; display: grid; gap: 14px; }
+        .dash .sid-card { padding: 16px 18px; border-radius: 16px; margin: 0; }
+        .dash .card-title {
+            margin: 0 0 12px; font-size: 10.5px; letter-spacing: 1.2px; font-weight: 700;
+            color: var(--sid-muted); text-transform: uppercase;
+        }
+        .cols { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+        .col { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+        .col > .sid-card, .main > .sid-card { min-width: 0; }
+        @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+
+        /* status langganan */
+        .status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+        .status-main { min-width: 200px; }
+        .status-name { font-size: 17px; font-weight: 800; letter-spacing: 0.2px; margin-top: 8px; }
+        .status-meta { font-size: 12px; color: var(--sid-muted); margin-top: 3px; }
+        .stats { display: grid; grid-template-columns: repeat(3, minmax(88px, auto)); gap: 8px 20px; }
+        .stat .k { font-size: 9.5px; letter-spacing: 0.9px; text-transform: uppercase; color: var(--sid-muted); }
+        .stat .v { font-size: 14.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+        .stat .v small { font-size: 11px; font-weight: 600; color: var(--sid-muted); }
+        .progress {
+            margin-top: 14px; height: 5px; border-radius: 999px;
+            background: rgba(255, 255, 255, 0.07); overflow: hidden;
+        }
+        .progress span {
+            display: block; height: 100%; border-radius: 999px;
+            background: linear-gradient(90deg, var(--sid-accent), var(--sid-ok));
+        }
+        .status-note {
+            margin-top: 12px; padding-top: 10px; border-top: 1px dashed rgba(255, 255, 255, 0.07);
+            font-size: 12px; color: var(--sid-muted);
+        }
+        .status-note b { color: var(--sid-text); }
+
+        /* daftar paket */
+        .plan {
+            display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+            align-items: center; gap: 14px; padding: 11px 0;
+            border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+        }
+        .plan:last-child { border-bottom: 0; padding-bottom: 0; }
+        .plan:first-child { padding-top: 0; }
+        .plan[data-off='1'] { opacity: 0.5; }
+        .plan .pname { font-size: 13.5px; font-weight: 700; }
+        .plan .pdays { font-size: 11px; color: var(--sid-muted); margin-top: 2px; }
+        .plan .pprice { font-size: 13.5px; font-weight: 800; color: var(--sid-gold); font-variant-numeric: tabular-nums; }
+
+        /* pembayaran */
+        .pay { display: grid; grid-template-columns: 182px minmax(0, 1fr); gap: 16px; align-items: start; }
+        @media (max-width: 620px) { .pay { grid-template-columns: 1fr; } }
+        .dash .sid-qr { padding: 10px; border-radius: 14px; gap: 8px; }
+        .dash .sid-qr img { width: 158px; height: 158px; }
+        .dash .sid-qr .pending { font-size: 10.5px; max-width: 158px; }
+        .pay .sid-row { padding: 7px 0; font-size: 12.5px; }
+        .pay .sid-row span:first-child { white-space: nowrap; }
+
+        .hint { font-size: 12px; line-height: 1.55; color: var(--sid-muted); margin: 0 0 10px; }
+        .dash .sid-row { padding: 8px 0; font-size: 12.5px; }
+        .dash .sid-row strong { font-variant-numeric: tabular-nums; }
+        .dash table.sid-table { font-size: 12.5px; }
+        .dash table.sid-table th, .dash table.sid-table td { padding: 8px; }
+        .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+        .badge-short { display: none; }
+
+        @media (max-width: 560px) {
+            .main { padding: 14px 12px; gap: 12px; }
+            .topbar-in { padding: 8px 12px; }
+            /* angka status jadi baris label-nilai supaya tidak berdesakan */
+            .stats { grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; }
+            .stat { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.07); }
+            .stat:last-child { border-bottom: 0; }
+            .stat .v { font-size: 13.5px; }
+            .c-id, .c-date { display: none; }
+            /* riwayat jadi baris dua tingkat supaya tidak perlu digeser */
+            .dash table.sid-table thead { display: none; }
+            .dash table.sid-table tr {
+                display: grid; grid-template-columns: minmax(0, 1fr) auto;
+                align-items: center; column-gap: 10px; row-gap: 3px;
+                padding: 9px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+            }
+            .dash table.sid-table td { border: 0; padding: 0; white-space: normal; }
+            .dash table.sid-table td[colspan] { grid-column: 1 / -1; }
+            .dash table.sid-table td:nth-child(2) { grid-column: 1; grid-row: 1; font-weight: 700; }
+            .dash table.sid-table td:nth-child(3) { grid-column: 1; grid-row: 2; color: var(--sid-muted); font-size: 11.5px; }
+            .dash table.sid-table td:nth-child(5) { grid-column: 2; grid-row: 1; justify-self: end; }
+            .dash table.sid-table td:nth-child(5) .sid-badge { font-size: 9.5px; letter-spacing: 0.2px; padding: 4px 8px; white-space: nowrap; }
+            .badge-short { display: inline-flex; }
+            .badge-full { display: none; }
+            .dash table.sid-table td:nth-child(6) { grid-column: 2; grid-row: 2; justify-self: end; }
+        }
+        .dash .sid-footer { margin: 2px 0 8px; }
     </style>
 </head>
-<body class="sid">
-<div class="sid-wrap">
-    <div class="topbar">
-        <div class="sid-brand" style="margin:0">
-            <img class="sid-logo" src="/icon/icon-192.png" alt="BULTOK" width="46" height="46">
+<body class="sid dash">
+<header class="topbar">
+    <div class="topbar-in">
+        <div class="brand">
+            <img src="/icon/icon-192.png" alt="BULTOK" width="34" height="34">
             <div>
-                <h1>BULTOK</h1>
-                <p>Dashboard: paket, pembayaran, dan kunci OBS</p>
+                <div class="mark">BULTOK</div>
+                <div class="sub">Dashboard</div>
             </div>
         </div>
         <div class="who" id="who">
-            <div class="initial">?</div>
-            <div>
+            <div class="avatar">?</div>
+            <div class="meta">
                 <div class="name">Memuat...</div>
                 <div class="email"></div>
             </div>
-            <button class="sid-btn ghost sm" id="logout" type="button">Keluar</button>
         </div>
     </div>
+</header>
 
+<main class="main">
     <div id="sidToast" class="sid-alert" hidden></div>
 
-    <div class="two">
-        <div>
-            <div class="sid-card" id="subscriptionCard">
-                <h3>Paket saya</h3>
-                <p class="sid-muted">Memuat status langganan...</p>
-            </div>
+    <div class="sid-card" id="subscriptionCard">
+        <h3 class="card-title">Status langganan</h3>
+        <p class="sid-muted">Memuat status langganan...</p>
+    </div>
 
+    <div class="cols">
+        <div class="col">
             <div class="sid-card">
-                <h3>Pilih paket berlangganan</h3>
-                <p class="sid-muted" style="margin-top:-4px">
-                    Harga dan durasi diambil langsung dari database administrator.
-                    Paket yang dinonaktifkan admin tidak ditawarkan.
-                </p>
-                <div class="sid-grid" id="packages" style="margin-top:12px">
-                    <p class="sid-muted">Memuat paket...</p>
-                </div>
+                <h3 class="card-title">Pilih paket</h3>
+                <div id="packages"><p class="sid-muted">Memuat paket...</p></div>
             </div>
 
             <div class="sid-card" id="paymentCard" hidden>
-                <h3>Pembayaran QRIS</h3>
-                <div class="pay-wrap">
+                <h3 class="card-title">Pembayaran QRIS</h3>
+                <div class="pay">
                     <div class="sid-qr" id="qrBox"></div>
                     <div>
                         <div class="sid-row"><span>Paket</span><strong id="payPackage">-</strong></div>
                         <div class="sid-row"><span>Durasi</span><strong id="payDays">-</strong></div>
-                        <div class="sid-row"><span>Harga</span><strong id="payPrice">-</strong></div>
-                        <div class="sid-row"><span>ID transaksi</span><strong id="payTrx">-</strong></div>
+                        <div class="sid-row"><span>Nominal</span><strong id="payPrice">-</strong></div>
                         <div class="sid-row"><span>Status</span><strong id="payStatus">-</strong></div>
                         <div class="sid-row"><span>Batas bayar</span><strong id="payDeadline">-</strong></div>
-                        <p class="sid-muted" style="margin-top:12px">
-                            Silakan lakukan pembayaran sesuai nominal yang tertera. Paket akan aktif setelah
-                            pembayaran diperiksa dan dikonfirmasi oleh administrator.
-                        </p>
-                        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+                        <div class="sid-row"><span>ID transaksi</span><strong class="mono" id="payTrx">-</strong></div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
                             <a class="sid-btn ghost sm" id="downloadQr" download hidden>Unduh QRIS</a>
                             <button class="sid-btn ghost sm" id="refreshPayment" type="button">Periksa status</button>
-                            <button class="sid-btn ghost sm" id="cancelPayment" type="button">Batalkan transaksi</button>
+                            <button class="sid-btn ghost sm" id="cancelPayment" type="button">Batalkan</button>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <div>
+        <div class="col">
             <div class="sid-card">
-                <h3>Kunci koneksi OBS</h3>
-                <p class="sid-muted" style="margin-top:-4px">
-                    OBS Browser Source tidak bisa membuka jendela login Google. Buat kunci di sini, lalu
-                    pasang URL overlay dengan kunci tersebut.
-                </p>
-                <div style="margin-top:12px">
-                    <button class="sid-btn sm" id="createKey" type="button">Buat kunci baru</button>
-                </div>
-                <div id="newKey" hidden style="margin-top:12px">
-                    <p class="sid-muted">Salin sekarang, kunci hanya ditampilkan sekali:</p>
+                <h3 class="card-title">Kunci koneksi OBS</h3>
+                <p class="hint">OBS tidak bisa membuka jendela login Google. Buat kunci di sini, lalu pasang URL overlay dengan kunci tersebut.</p>
+                <button class="sid-btn sm" id="createKey" type="button">Buat kunci baru</button>
+                <div id="newKey" hidden style="margin-top:10px">
+                    <p class="hint" style="margin-bottom:6px">Salin sekarang, kunci hanya ditampilkan sekali:</p>
                     <div class="sid-key" id="newKeyValue"></div>
-                    <div class="sid-key" id="newKeyUrl" style="margin-top:8px"></div>
+                    <div class="sid-key" id="newKeyUrl" style="margin-top:6px"></div>
                 </div>
-                <div id="keys" style="margin-top:14px"></div>
+                <div id="keys" style="margin-top:12px"></div>
             </div>
 
-            <div class="sid-card">
-                <h3>Riwayat pembelian</h3>
-                <div class="sid-scroll">
-                    <table class="sid-table">
-                        <thead>
-                        <tr><th>ID</th><th>Paket</th><th>Harga</th><th>Tanggal</th><th>Status</th><th></th></tr>
-                        </thead>
-                        <tbody id="history">
-                        <tr><td colspan="6" class="sid-muted">Belum ada transaksi.</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+        </div>
+    </div>
+
+    <div class="sid-card">
+        <h3 class="card-title">Riwayat pembelian</h3>
+        <div class="sid-scroll">
+            <table class="sid-table">
+                <thead>
+                <tr><th class="c-id">ID</th><th>Paket</th><th>Nominal</th><th class="c-date">Tanggal</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody id="history">
+                <tr><td colspan="6" class="sid-muted">Belum ada transaksi.</td></tr>
+                </tbody>
+            </table>
         </div>
     </div>
 
     <div class="sid-footer">
-        Semua transaksi tersimpan permanen. Paket aktif hanya setelah konfirmasi administrator.
+        Paket aktif setelah pembayaran dikonfirmasi administrator. Semua transaksi tersimpan permanen.
     </div>
-</div>
+</main>
 
 <div class="sid-modal" id="detailModal" hidden>
     <div class="sid-card">
-        <h3>Detail transaksi</h3>
+        <h3 class="card-title">Detail transaksi</h3>
         <div id="detailBody"></div>
         <div style="display:flex;justify-content:flex-end;margin-top:14px">
             <button class="sid-btn ghost sm" id="closeDetail" type="button">Tutup</button>
@@ -140,60 +235,90 @@
 <script src="/app/client.js"></script>
 <script>
 (() => {
+    SID.lockZoom();
+
     let currentUser = null;
     let activeTransactionId = null;
     let pollTimer = null;
 
     const $ = (id) => document.getElementById(id);
+    const esc = SID.escapeHtml;
+
+    const SHORT_STATUS = {
+        BERHASIL: 'Lunas',
+        PEMBAYARAN_TERDETEKSI: 'Diproses',
+        MENUNGGU_KONFIRMASI: 'Menunggu',
+        MENUNGGU_PEMBAYARAN: 'Belum bayar',
+        DITOLAK: 'Ditolak',
+        KEDALUWARSA: 'Habis',
+        DIBATALKAN: 'Batal'
+    };
+
+    // Lencana versi pendek: teksnya diganti, warnanya tetap dari SID.badge().
+    const shortBadge = (status) => SID.badge(status)
+        .replace(/>[^<]*</, `>${esc(SHORT_STATUS[status] || status)}<`);
 
     function renderWho(user) {
-        const box = $('who');
         const avatar = user.photo
-            ? `<img src="${SID.escapeHtml(user.photo)}" alt="">`
-            : `<div class="initial">${SID.escapeHtml((user.name || user.email || '?').slice(0, 1).toUpperCase())}</div>`;
-        box.innerHTML = `
+            ? `<img class="avatar" src="${esc(user.photo)}" alt="">`
+            : `<div class="avatar">${esc((user.name || user.email || '?').slice(0, 1).toUpperCase())}</div>`;
+        $('who').innerHTML = `
             ${avatar}
-            <div>
-                <div class="name">${SID.escapeHtml(user.name || 'Pengguna BULTOK')}</div>
-                <div class="email">${SID.escapeHtml(user.email)}</div>
+            <div class="meta">
+                <div class="name">${esc(user.name || 'Pengguna BULTOK')}</div>
+                <div class="email">${esc(user.email)}</div>
             </div>
-            ${user.admin ? '<a class="sid-btn ghost sm" href="/admin.html">Admin Panel</a>' : ''}
+            ${user.admin ? '<a class="sid-btn ghost sm" href="/admin.html">Admin</a>' : ''}
             <button class="sid-btn ghost sm" id="logout" type="button">Keluar</button>`;
         $('logout').addEventListener('click', () => SID.logout());
     }
 
     function renderSubscription(status) {
-        const card = $('subscriptionCard');
-        const rows = [];
+        const title = '<h3 class="card-title">Status langganan</h3>';
+        let body;
+
         if (status.state === 'AKTIF') {
-            rows.push(`<div class="sid-row"><span>Status</span><strong>${SID.badge('AKTIF')}</strong></div>`);
-            rows.push(`<div class="sid-row"><span>Paket</span><strong>${SID.escapeHtml(status.package.name)}</strong></div>`);
-            rows.push(`<div class="sid-row"><span>Harga pembelian</span><strong>${SID.rupiah(status.package.price)}</strong></div>`);
-            rows.push(`<div class="sid-row"><span>Mulai</span><strong>${SID.dateTime(status.startedAt)}</strong></div>`);
-            rows.push(`<div class="sid-row"><span>Berakhir</span><strong>${SID.dateTime(status.endsAt)}</strong></div>`);
-            rows.push(`<div class="sid-row"><span>Sisa masa aktif</span><strong>${status.remainingDays} hari</strong></div>`);
-            if (status.queued) {
-                rows.push(`<div class="sid-row"><span>Paket berikutnya</span><strong>${SID.escapeHtml(status.queued.packageName)} (mulai ${SID.dateTime(status.queued.subscription.startedAt)})</strong></div>`);
-            }
+            body = `
+                <div class="status">
+                    <div class="status-main">
+                        <span class="sid-badge ok">Aktif</span>
+                        <div class="status-name">${esc(status.package.name)}</div>
+                        <div class="status-meta">${status.package.days} hari &middot; ${SID.rupiah(status.package.price)}</div>
+                    </div>
+                    <div class="stats">
+                        <div class="stat"><div class="k">Sisa aktif</div><div class="v">${status.remainingDays} <small>hari</small></div></div>
+                        <div class="stat"><div class="k">Mulai</div><div class="v">${SID.dateOnly(status.startedAt)}</div></div>
+                        <div class="stat"><div class="k">Berakhir</div><div class="v">${SID.dateOnly(status.endsAt)}</div></div>
+                    </div>
+                </div>
+                ${status.package.days > 0 ? `<div class="progress"><span style="width:${Math.max(0, Math.min(100, Math.round((status.package.days - status.remainingDays) / status.package.days * 100)))}%"></span></div>` : ''}
+                ${status.queued ? `<div class="status-note">Paket berikutnya: <b>${esc(status.queued.packageName)}</b>, mulai ${SID.dateTime(status.queued.subscription.startedAt)}</div>` : ''}`;
         } else {
             const explain = {
-                BELUM_BERLANGGANAN: 'Anda belum pernah membeli paket. Pilih paket di bawah untuk mulai berlangganan.',
-                KEDALUWARSA: 'Masa aktif paket sudah berakhir. Akses fitur utama dihentikan sampai paket baru aktif.',
-                MENUNGGU_KONFIRMASI: 'Pembayaran Anda sedang menunggu konfirmasi administrator. Paket belum aktif.',
+                BELUM_BERLANGGANAN: 'Belum ada paket aktif. Pilih paket di bawah untuk mulai berlangganan.',
+                KEDALUWARSA: 'Masa aktif sudah berakhir. Akses fitur utama dihentikan sampai paket baru aktif.',
+                MENUNGGU_KONFIRMASI: 'Pembayaran sedang menunggu konfirmasi administrator. Paket belum aktif.',
                 DITOLAK: 'Pembayaran terakhir ditolak administrator. Silakan lakukan pembelian ulang.',
                 TRANSAKSI_KEDALUWARSA: 'Transaksi terakhir kedaluwarsa sebelum dibayar. Silakan lakukan pembelian ulang.'
             }[status.state] || 'Status langganan tidak diketahui.';
-            rows.push(`<div class="sid-row"><span>Status</span><strong>${SID.badge(status.state)}</strong></div>`);
-            rows.push(`<p class="sid-muted" style="margin:12px 0 0">${SID.escapeHtml(explain)}</p>`);
-            if (status.pending) {
-                rows.push(`<div class="sid-row"><span>Transaksi tertunda</span><strong>${SID.escapeHtml(status.pending.id)}</strong></div>`);
-                rows.push(`<div class="sid-row"><span>Paket</span><strong>${SID.escapeHtml(status.pending.packageName)}</strong></div>`);
-            }
-            if (status.lastTransaction && status.lastTransaction.rejectionReason) {
-                rows.push(`<div class="sid-row"><span>Alasan penolakan</span><strong>${SID.escapeHtml(status.lastTransaction.rejectionReason)}</strong></div>`);
-            }
+            const pending = status.pending
+                ? `<div class="status-note">Tertunda: <b>${esc(status.pending.packageName)}</b> &middot; <span class="mono">${esc(status.pending.id)}</span></div>`
+                : '';
+            const reason = status.lastTransaction && status.lastTransaction.rejectionReason
+                ? `<div class="status-note">Alasan penolakan: <b>${esc(status.lastTransaction.rejectionReason)}</b></div>`
+                : '';
+            body = `
+                <div class="status">
+                    <div class="status-main">
+                        ${SID.badge(status.state)}
+                        <div class="status-name">Belum aktif</div>
+                        <div class="status-meta">${esc(explain)}</div>
+                    </div>
+                </div>
+                ${pending}${reason}`;
         }
-        card.innerHTML = `<h3>Paket saya</h3>${rows.join('')}`;
+
+        $('subscriptionCard').innerHTML = title + body;
     }
 
     function renderPackages(packages) {
@@ -203,14 +328,13 @@
             return;
         }
         box.innerHTML = packages.map((item) => `
-            <div class="sid-package" data-off="${item.active ? 0 : 1}">
-                <span class="tag">${item.active ? 'TERSEDIA' : 'OFF'}</span>
-                <div class="name">${SID.escapeHtml(item.name)}</div>
-                <div class="days">${item.days}<small>hari</small></div>
-                <div class="price">${SID.rupiah(item.price)}</div>
-                <button class="sid-btn sm" data-buy="${SID.escapeHtml(item.id)}" ${item.active ? '' : 'disabled'}>
-                    BELI SEKARANG
-                </button>
+            <div class="plan" data-off="${item.active ? 0 : 1}">
+                <div>
+                    <div class="pname">${esc(item.name)}</div>
+                    <div class="pdays">${item.days} hari${item.active ? '' : ' &middot; tidak tersedia'}</div>
+                </div>
+                <div class="pprice">${SID.rupiah(item.price)}</div>
+                <button class="sid-btn sm" data-buy="${esc(item.id)}" ${item.active ? '' : 'disabled'}>Pilih</button>
             </div>`).join('');
         box.querySelectorAll('[data-buy]').forEach((button) => {
             button.addEventListener('click', () => buy(button.getAttribute('data-buy'), button));
@@ -237,21 +361,21 @@
         // Gambar QR dibuat server dari payload yang sudah berisi nominal transaksi.
         if (payment.qrString) {
             qr.innerHTML = `
-                <img src="${qrUrl}" alt="QRIS ${SID.escapeHtml(SID.rupiah(transaction.amount))}">
+                <img src="${qrUrl}" alt="QRIS ${esc(SID.rupiah(transaction.amount))}">
                 <div class="pending">Pindai dengan aplikasi bank atau e-wallet.
-                    Nominal <b>${SID.escapeHtml(SID.rupiah(transaction.amount))}</b> sudah terisi otomatis.</div>`;
+                    Nominal <b>${esc(SID.rupiah(transaction.amount))}</b> sudah terisi otomatis.</div>`;
             download.hidden = false;
             download.href = qrUrl;
             download.setAttribute('download', `QRIS-${transaction.id}.png`);
         } else if (payment.qrImageUrl) {
-            qr.innerHTML = `<img src="${SID.escapeHtml(payment.qrImageUrl)}" alt="QRIS">`;
+            qr.innerHTML = `<img src="${esc(payment.qrImageUrl)}" alt="QRIS">`;
             download.hidden = false;
             download.href = payment.qrImageUrl;
         } else {
             const note = (payments && payments.configured === false)
                 ? 'QRIS dinamis belum tersambung. Transaksi sudah tercatat dan menunggu pemeriksaan administrator.'
                 : (payment.note || 'Menunggu QRIS dari penyedia pembayaran.');
-            qr.innerHTML = `<div class="pending">${SID.escapeHtml(note)}</div>`;
+            qr.innerHTML = `<div class="pending">${esc(note)}</div>`;
             download.hidden = true;
         }
 
@@ -329,7 +453,6 @@
     async function refreshSubscription() {
         const result = await SID.api('/subscription');
         renderSubscription(result.subscription);
-        currentUser = currentUser;
     }
 
     async function loadHistory() {
@@ -341,12 +464,12 @@
         }
         body.innerHTML = result.transactions.map((item) => `
             <tr>
-                <td>${SID.escapeHtml(item.id)}</td>
-                <td>${SID.escapeHtml(item.packageName)}</td>
+                <td class="mono c-id">${esc(item.id)}</td>
+                <td>${esc(item.packageName)}</td>
                 <td>${SID.rupiah(item.amount)}</td>
-                <td>${SID.dateOnly(item.createdAt)}</td>
-                <td>${SID.badge(item.status)}</td>
-                <td><button class="sid-btn ghost sm" data-detail="${SID.escapeHtml(item.id)}">DETAIL</button></td>
+                <td class="c-date">${SID.dateOnly(item.createdAt)}</td>
+                <td><span class="badge-full">${SID.badge(item.status)}</span><span class="badge-short">${shortBadge(item.status)}</span></td>
+                <td style="text-align:right"><button class="sid-btn ghost sm" data-detail="${esc(item.id)}">Detail</button></td>
             </tr>`).join('');
         body.querySelectorAll('[data-detail]').forEach((button) => {
             button.addEventListener('click', () => showDetail(button.getAttribute('data-detail')));
@@ -358,15 +481,15 @@
             const result = await SID.api(`/transactions/${id}`);
             const item = result.transaction;
             $('detailBody').innerHTML = `
-                <div class="sid-row"><span>ID transaksi</span><strong>${SID.escapeHtml(item.id)}</strong></div>
-                <div class="sid-row"><span>Paket</span><strong>${SID.escapeHtml(item.packageName)} (${item.packageDays} hari)</strong></div>
-                <div class="sid-row"><span>Harga</span><strong>${SID.rupiah(item.amount)}</strong></div>
-                <div class="sid-row"><span>Metode</span><strong>${SID.escapeHtml(item.method)}</strong></div>
+                <div class="sid-row"><span>ID transaksi</span><strong class="mono">${esc(item.id)}</strong></div>
+                <div class="sid-row"><span>Paket</span><strong>${esc(item.packageName)} (${item.packageDays} hari)</strong></div>
+                <div class="sid-row"><span>Nominal</span><strong>${SID.rupiah(item.amount)}</strong></div>
+                <div class="sid-row"><span>Metode</span><strong>${esc(item.method)}</strong></div>
                 <div class="sid-row"><span>Dibuat</span><strong>${SID.dateTime(item.createdAt)}</strong></div>
                 <div class="sid-row"><span>Status</span><strong>${SID.badge(item.status)}</strong></div>
-                <div class="sid-row"><span>Referensi pembayaran</span><strong>${SID.escapeHtml(item.payment && item.payment.referenceId || '-')}</strong></div>
+                <div class="sid-row"><span>Referensi pembayaran</span><strong>${esc(item.payment && item.payment.referenceId || '-')}</strong></div>
                 <div class="sid-row"><span>Dikonfirmasi</span><strong>${item.verification.checkedAt ? SID.dateTime(item.verification.checkedAt) : '-'}</strong></div>
-                <div class="sid-row"><span>Catatan admin</span><strong>${SID.escapeHtml(item.verification.note || '-')}</strong></div>
+                <div class="sid-row"><span>Catatan admin</span><strong>${esc(item.verification.note || '-')}</strong></div>
                 ${item.subscription ? `<div class="sid-row"><span>Masa aktif</span><strong>${SID.dateTime(item.subscription.startedAt)} - ${SID.dateTime(item.subscription.endsAt)}</strong></div>` : ''}
             `;
             $('detailModal').hidden = false;
@@ -382,12 +505,10 @@
         box.innerHTML = active.length
             ? active.map((key) => `
                 <div class="sid-row">
-                    <span>${SID.escapeHtml(key.name)} <code>${SID.escapeHtml(key.prefix)}…</code></span>
-                    <span>
-                        <button class="sid-btn ghost sm" data-revoke="${SID.escapeHtml(key.id)}">Cabut</button>
-                    </span>
+                    <span>${esc(key.name)} <code class="mono">${esc(key.prefix)}…</code></span>
+                    <button class="sid-btn ghost sm" data-revoke="${esc(key.id)}">Cabut</button>
                 </div>`).join('')
-            : '<p class="sid-muted">Belum ada kunci aktif.</p>';
+            : '<p class="hint" style="margin:0">Belum ada kunci aktif.</p>';
         box.querySelectorAll('[data-revoke]').forEach((button) => {
             button.addEventListener('click', async () => {
                 try {

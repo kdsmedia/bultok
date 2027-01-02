@@ -138,6 +138,39 @@ const SID = (() => {
         }
     }
 
+    // Halaman akun dipakai seperti layar aplikasi: zoom di luar 100% dimatikan
+    // supaya tata letak tetap presisi. Pinch sudah ditahan lewat touch-action di
+    // ui.css, di sini sisanya (Ctrl+roda, Ctrl +/-/0, gesture Safari).
+    function lockZoom() {
+        let viewport = document.querySelector('meta[name="viewport"]');
+        if (!viewport) {
+            viewport = document.createElement('meta');
+            viewport.setAttribute('name', 'viewport');
+            document.head.appendChild(viewport);
+        }
+        viewport.setAttribute('content',
+            'width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover');
+
+        window.addEventListener('wheel', (event) => {
+            if (event.ctrlKey || event.metaKey) {
+                event.preventDefault();
+            }
+        }, { passive: false });
+
+        window.addEventListener('keydown', (event) => {
+            if (!(event.ctrlKey || event.metaKey)) {
+                return;
+            }
+            if (['+', '-', '=', '_', '0'].includes(event.key)) {
+                event.preventDefault();
+            }
+        });
+
+        ['gesturestart', 'gesturechange', 'gestureend'].forEach((type) => {
+            document.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+        });
+    }
+
     function toast(message, variant = 'info') {
         const box = document.getElementById('sidToast');
         if (!box) {
@@ -152,5 +185,5 @@ const SID = (() => {
         }, 6000);
     }
 
-    return { api, rupiah, dateTime, dateOnly, statusLabel, badge, escapeHtml, me, requireUser, logout, toast, TIMEZONE };
+    return { api, rupiah, dateTime, dateOnly, statusLabel, badge, escapeHtml, me, requireUser, logout, toast, lockZoom, TIMEZONE };
 })();

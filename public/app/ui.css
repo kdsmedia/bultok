@@ -20,6 +20,8 @@
 body.sid {
     margin: 0;
     min-height: 100vh;
+    /* Halaman akun seperti layar aplikasi: geser tetap bisa, pinch zoom tidak. */
+    touch-action: pan-x pan-y;
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
     color: var(--sid-text);
     background:

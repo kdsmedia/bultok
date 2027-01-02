@@ -54,6 +54,12 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 | 200–999 | VIP 4 |
 | >= 1000 | VIP 5 |
 
+## Tampilan halaman akun
+
+`public/dashboard.html` adalah halaman utama pengguna: bilah status langganan (sisa masa aktif, mulai, berakhir, plus bilah progres), daftar paket ringkas, kartu pembayaran QRIS, kunci koneksi OBS, lalu riwayat pembelian selebar halaman. Di layar sempit kolom bertumpuk, angka status menjadi baris label-nilai, dan riwayat berubah menjadi baris dua tingkat dengan lencana status pendek — semuanya lewat CSS, tanpa duplikasi markup.
+
+Zoom dimatikan di halaman akun (`SID.lockZoom()` menahan Ctrl+roda, Ctrl +/−/0, dan gesture Safari; `touch-action: pan-x pan-y` di `ui.css` menahan pinch dan double-tap). Kalau suatu saat zoom perlu dibuka lagi, hapus pemanggilan `SID.lockZoom()` di halaman terkait.
+
 ## Lingkungan pengembangan
 
 URL pengembangan yang dipakai sekarang: `https://work-1-hmpznboihrxhfsgq.prod-runtime.all-hands.dev` (port 12000). Domain itu sudah didaftarkan di Firebase Console sebagai authorized domain, jadi login Google bisa diuji langsung di sana. Jalankan aplikasi dengan `npm run dev` agar port-nya cocok; jangan ganti domain tanpa menambahkannya dulu di Firebase (kalau tidak, popup login gagal `auth/unauthorized-domain`).
