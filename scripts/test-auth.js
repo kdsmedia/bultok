@@ -199,7 +199,9 @@ async function main() {
         assert.ok(html.includes('SID.lockZoom()'), 'pengunci zoom harus dipanggil');
         assert.ok(!html.includes('/admin.html'), 'dashboard tidak boleh menautkan halaman admin');
         assert.ok(html.includes('id="games"'), 'blok game interaktif harus tersedia di dashboard');
-        assert.strictEqual((html.match(/icon: '/g) || []).length, 6, 'enam minicard game harus terdaftar');
+        assert.strictEqual((html.match(/icon: '/g) || []).length, 5, 'lima minicard game beremoji harus terdaftar');
+        assert.ok(html.includes('/games/bubble-256.png'), 'kartu Bubble memakai thumbnail');
+        assert.ok(html.includes("href: '/index.html'"), 'kartu Bubble menautkan aplikasi BULTOK');
         assert.ok(/\.plans\s*\{[^}]*repeat\(3,/.test(html), 'kartu paket harus tiga kolom tetap');
         assert.ok(/\.games\s*\{[^}]*repeat\(3,/.test(html), 'kartu game harus tiga kolom tetap');
 

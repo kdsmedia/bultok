@@ -98,9 +98,10 @@
         .plan-card .sid-btn { width: 100%; margin-top: 3px; padding: 6px 8px; font-size: 11.5px; border-radius: 9px; }
 
         /* minicard game interaktif */
-        .games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        /* tinggi baris dipatok supaya kartu bergambar tidak menarik baris jadi tinggi */
+        .games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 88px; gap: 8px; }
         .game-card {
-            display: flex; flex-direction: column; align-items: center; gap: 3px;
+            display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 3px;
             padding: 9px 7px; border-radius: 12px; text-align: center; cursor: pointer;
             background: rgba(255, 255, 255, 0.03); border: 1px solid var(--sid-line);
             color: inherit; font: inherit;
@@ -110,11 +111,17 @@
             border-color: rgba(56, 214, 255, 0.45); background: rgba(56, 214, 255, 0.07);
         }
         .game-card .ico {
+            display: grid; place-items: center; height: 30px;
             font-size: 16px; line-height: 1.1;
             font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif;
         }
+        .game-card.cover { padding: 0; overflow: hidden; }
+        .game-card.cover picture { display: block; width: 100%; height: 100%; }
+        .game-card.cover .thumb { width: 100%; height: 100%; object-fit: cover; object-position: center; }
+        .game-card.cover[data-locked='1'] .thumb { filter: grayscale(1) brightness(0.55); }
         .game-card .gname { font-size: 10.5px; font-weight: 700; line-height: 1.25; }
         .game-card .soon { font-size: 8.5px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--sid-muted); }
+
 
         /* pembayaran */
         .pay { display: grid; grid-template-columns: 182px minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -291,7 +298,12 @@
 
     // Daftar game yang tampil di dashboard; tambah atau ganti nama di sini.
     const GAMES = [
-        { icon: '🎡', name: 'Roda Keberuntungan' },
+        {
+            name: 'Bubble',
+            image: '/games/bubble-256.png',
+            imageWebp: '/games/bubble-256.webp',
+            href: '/index.html'
+        },
         { icon: '🎯', name: 'Tebak Angka' },
         { icon: '✊', name: 'Suit Jempol' },
         { icon: '🧠', name: 'Kuis Kilat' },
@@ -393,17 +405,41 @@
         });
     }
 
-    function renderGames() {
+    // `unlocked` berasal dari status langganan; game bertaut hanya terbuka saat paket aktif.
+    function renderGames(unlocked) {
         const box = $('games');
-        box.innerHTML = GAMES.map((game) => `
-            <button class="game-card" type="button" data-game="${esc(game.name)}">
+        box.innerHTML = GAMES.map((game) => {
+            const locked = Boolean(game.href) && !unlocked;
+            const attrs = `data-game="${esc(game.name)}" data-href="${game.href ? esc(game.href) : ''}" data-locked="${locked ? 1 : 0}"`;
+            if (game.image) {
+                return `
+            <button class="game-card cover" type="button" ${attrs} aria-label="${esc(game.name)}">
+                <picture>
+                    <source srcset="${esc(game.imageWebp)}" type="image/webp">
+                    <img class="thumb" src="${esc(game.image)}" alt="">
+                </picture>
+            </button>`;
+            }
+            return `
+            <button class="game-card" type="button" ${attrs}>
                 <span class="ico">${game.icon}</span>
                 <span class="gname">${esc(game.name)}</span>
                 <span class="soon">Segera</span>
-            </button>`).join('');
+            </button>`;
+        }).join('');
         box.querySelectorAll('[data-game]').forEach((button) => {
             button.addEventListener('click', () => {
-                SID.toast(`Game ${button.getAttribute('data-game')} segera hadir.`, 'info');
+                const href = button.getAttribute('data-href');
+                if (!href) {
+                    SID.toast(`Game ${button.getAttribute('data-game')} segera hadir.`, 'info');
+                    return;
+                }
+                if (button.getAttribute('data-locked') === '1') {
+                    SID.toast('Game Bubble butuh paket aktif. Pilih paket dulu, ya.', 'bad');
+                    $('packages').closest('.sid-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return;
+                }
+                window.location.href = href;
             });
         });
     }
@@ -595,6 +631,10 @@
         if (!session) {
             return;
         }
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('terkunci') === '1') {
+            SID.toast('Game Bubble butuh paket aktif. Pilih paket di bawah dulu.', 'bad');
+        }
         currentUser = session.user;
         renderWho(session.user);
         renderSubscription(session.subscription);
@@ -610,7 +650,7 @@
             $('packages').closest('.sid-card').prepend(alert);
         }
 
-        renderGames();
+        renderGames(session.subscription.state === 'AKTIF');
         await loadHistory();
         await loadKeys();
 
