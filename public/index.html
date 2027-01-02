@@ -1460,7 +1460,13 @@
                 </div>
 
                 <div class="sp-slider">
-                    <span>Volume</span>
+                    <span>Volume keluaran</span>
+                    <input type="range" id="outputVolume" min="0" max="100" step="1" value="100" />
+                    <b id="outputVolumeValue">100%</b>
+                </div>
+
+                <div class="sp-slider">
+                    <span>Volume suara TTS</span>
                     <input type="range" id="welcomeVolume" min="0" max="100" step="1" value="100" />
                     <b id="welcomeVolumeValue">100%</b>
                 </div>
@@ -1514,7 +1520,7 @@
         <p class="sp-note">Tekan <b>F</b> atau klik tombol di pojok kanan bawah untuk layar penuh.</p>
     </div>
 
-    <script src="welcome.js?v=6"></script>
+    <script src="welcome.js?v=7"></script>
     <script>
         const socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
         let ws = null;
@@ -1525,6 +1531,72 @@
         const audio = new Audio();
         let currentSoundId = null;
         let pendingSound = null;
+
+        // ---------- Volume keluaran: satu pengatur untuk semua suara ----------
+        const OUTPUT_VOLUME_KEY = 'bultok:output-volume';
+        const DEFAULT_OUTPUT_VOLUME = 100;
+        let outputVolume = DEFAULT_OUTPUT_VOLUME;
+
+        function clampVolume(value) {
+            // null/'' berasal dari localStorage yang masih kosong: pakai default,
+            // jangan dianggap 0 karena Number(null) === 0
+            if (value === null || value === undefined || value === '') {
+                return DEFAULT_OUTPUT_VOLUME;
+            }
+            const number = Number(value);
+            if (!Number.isFinite(number)) {
+                return DEFAULT_OUTPUT_VOLUME;
+            }
+            return Math.min(Math.max(Math.round(number), 0), 100);
+        }
+
+        function volumeFactor(percent) {
+            return clampVolume(percent) / 100;
+        }
+
+        function readOutputVolume() {
+            try {
+                return clampVolume(localStorage.getItem(OUTPUT_VOLUME_KEY));
+            } catch (err) {
+                return DEFAULT_OUTPUT_VOLUME;
+            }
+        }
+
+        function applyOutputVolume(percent, options = {}) {
+            outputVolume = clampVolume(percent);
+            audio.volume = volumeFactor(outputVolume);
+            if (options.save !== false) {
+                try {
+                    localStorage.setItem(OUTPUT_VOLUME_KEY, String(outputVolume));
+                } catch (err) {
+                    /* localStorage bisa diblokir di OBS, volume tetap jalan */
+                }
+            }
+            const slider = document.getElementById('outputVolume');
+            const label = document.getElementById('outputVolumeValue');
+            if (slider) {
+                slider.value = String(outputVolume);
+            }
+            if (label) {
+                label.textContent = `${outputVolume}%`;
+            }
+        }
+
+        // dipakai welcome.js untuk ikut menurunkan volume TTS
+        window.BultokVolume = {
+            get: function () {
+                return volumeFactor(outputVolume);
+            },
+            percent: function () {
+                return outputVolume;
+            }
+        };
+
+        applyOutputVolume(readOutputVolume(), { save: false });
+
+        document.getElementById('outputVolume').addEventListener('input', (event) => {
+            applyOutputVolume(event.target.value);
+        });
 
         function sendMessage(payload) {
             if (ws && ws.readyState === WebSocket.OPEN) {
@@ -2026,6 +2098,8 @@
             const layout = FRAME_LAYOUT[tier];
             element.style.setProperty('--hole-w', `${layout.w}%`);
             element.style.setProperty('--hole-h', `${layout.h}%`);
+            element.style.setProperty('--hole-x', `${layout.x}%`);
+            element.style.setProperty('--hole-y', `${layout.y}%`);
             element.title = userName || '';
             dancer.userName = userName || '';
             dancer.tier = tier;
@@ -2251,11 +2325,11 @@
         // Ukuran lubang (elips) tiap bingkai dalam persen kotak bingkai; lubang
         // selalu di tengah kanvas. Diukur dengan scripts/measure-frames.py.
         const FRAME_LAYOUT = {
-            1: { w: 49.3, h: 47.3 },
-            2: { w: 49.3, h: 47.3 },
-            3: { w: 49.2, h: 47.3 },
-            4: { w: 50.7, h: 46.2 },
-            5: { w: 50.2, h: 46.5 }
+            1: { w: 49.3, h: 52.3, x: 50.1, y: 49.12 },
+            2: { w: 49.2, h: 51.7, x: 50.1, y: 49.51 },
+            3: { w: 48.5, h: 49.5, x: 50.1, y: 50.49 },
+            4: { w: 50.1, h: 53.6, x: 50.1, y: 49.51 },
+            5: { w: 50.5, h: 52.0, x: 50.1, y: 49.51 }
         };
         // Templat foto berbingkai: jadi cetakan untuk tiap pengirim hadiah
         const bigPhotoTemplate = document.getElementById('bigPhoto');
@@ -2429,6 +2503,7 @@
             currentSoundId = soundId;
             audio.src = soundPath;
             audio.currentTime = 0;
+            audio.volume = volumeFactor(outputVolume);
             audio.play().catch(() => {
                 // Autoplay diblokir browser sampai ada interaksi pengguna
                 pendingSound = { soundPath, soundId };

@@ -11,6 +11,10 @@ Hasilnya dicetak sebagai tabel FRAME_LAYOUT siap tempel di public/index.html:
 Tanpa dependensi: PNG RGBA 8-bit dibaca sendiri.
 
 Jalankan: python3 scripts/measure-frames.py
+
+Untuk tabel yang dipakai aplikasi, pakai scripts/fit-frames.py: skrip itu juga
+memastikan foto menutup seluruh lubang (tanpa latar tembus) dan tidak menyembul
+ke area transparan bingkai, lalu scripts/check-frame-fit.py memverifikasinya.
 """
 
 import math

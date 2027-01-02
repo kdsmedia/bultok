@@ -154,10 +154,18 @@
         return Math.min(Math.max(number, min), max);
     }
 
+    // Volume keluaran dari panel pengaturan ikut menurunkan suara TTS
+    function outputFactor() {
+        if (window.BultokVolume && typeof window.BultokVolume.get === 'function') {
+            return clamp(window.BultokVolume.get(), 0, 1, 1);
+        }
+        return 1;
+    }
+
     function speakNow(item) {
         return new Promise(function (resolve) {
             const voice = item.voice || {};
-            const volume = clamp(voice.volume, 0, 100, 100) / 100;
+            const volume = (clamp(voice.volume, 0, 100, 100) / 100) * outputFactor();
             const rate = clamp(voice.rate, 0.5, 2, 1);
             let pitch = clamp(voice.pitch, 0, 2, 1);
             const wanted = resolveGender(voice.gender);

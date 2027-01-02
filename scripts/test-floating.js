@@ -537,6 +537,58 @@ async function run() {
         assert(/object-fit:\s*cover/.test(avatarZ[1]), 'foto tidak memenuhi seluruh lubang');
     });
 
+    await test('lubang bingkai punya ukuran dan titik pusat presisi', () => {
+        const table = /const FRAME_LAYOUT = \{([\s\S]*?)\n        \};/.exec(html);
+        assert(table, 'FRAME_LAYOUT tidak ada');
+        const rows = [...table[1].matchAll(/(\d+):\s*\{([^}]*)\}/g)];
+        assert.strictEqual(rows.length, 5, `jumlah bingkai ${rows.length}, seharusnya 5`);
+        for (const [, tier, body] of rows) {
+            const spot = {};
+            for (const [, key, value] of body.matchAll(/(\w+):\s*([\d.]+)/g)) {
+                spot[key] = Number(value);
+            }
+            for (const key of ['w', 'h', 'x', 'y']) {
+                assert(Number.isFinite(spot[key]), `bingkai ${tier} tidak punya ${key}`);
+            }
+            assert(spot.w > 40 && spot.w < 60, `lebar lubang ${tier} tidak wajar: ${spot.w}%`);
+            assert(spot.h > 40 && spot.h < 60, `tinggi lubang ${tier} tidak wajar: ${spot.h}%`);
+            assert(spot.x > 45 && spot.x < 55, `pusat x ${tier} tidak wajar: ${spot.x}%`);
+            assert(spot.y > 45 && spot.y < 55, `pusat y ${tier} tidak wajar: ${spot.y}%`);
+        }
+
+        const look = extractFunction(html, 'applyDancerLook');
+        for (const key of ['--hole-w', '--hole-h', '--hole-x', '--hole-y']) {
+            assert(look.includes(key), `applyDancerLook tidak mengatur ${key}`);
+        }
+        const avatarCss = /\.big-photo-avatar\s*\{([^}]*)\}/.exec(html)[1];
+        assert(/top:\s*var\(--hole-y/.test(avatarCss), 'foto tidak memakai titik pusat lubang (y)');
+        assert(/left:\s*var\(--hole-x/.test(avatarCss), 'foto tidak memakai titik pusat lubang (x)');
+    });
+
+    await test('foto menutup lubang bingkai tanpa celah dan tanpa menyembul', () => {
+        let result;
+        try {
+            result = require('child_process').spawnSync(
+                'python3',
+                [path.join(__dirname, 'check-frame-fit.py')],
+                { encoding: 'utf8', timeout: 240000 }
+            );
+        } catch (err) {
+            return;
+        }
+        if (result.error || result.status === null) {
+            return; // python3 tidak tersedia: pemeriksaan geometri dilewati
+        }
+        if (/ModuleNotFoundError|No module named/.test(result.stderr || '')) {
+            return; // numpy/Pillow tidak terpasang
+        }
+        assert.strictEqual(
+            result.status,
+            0,
+            `geometri bingkai belum pas:\n${(result.stdout || '').trim()}\n${(result.stderr || '').trim()}`
+        );
+    });
+
     await test('foto anak mengelilingi induk dengan jarak dan kecepatan berbeda', () => {
         const { childOrbitPoint } = createParadeHarness();
         const size = 620;

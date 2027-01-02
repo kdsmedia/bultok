@@ -58,6 +58,14 @@ Foto hanya ditampilkan setelah gambarnya benar-benar siap (`load`), sebelum itu 
 
 Pratinjau: `?demo=5` bingkai diam di tengah, `?demo=5&gerak=1` gerakan penuh, `?parade=4` empat pengirim sekaligus.
 
+### Volume keluaran suara
+
+Panel pengaturan punya dua pengatur volume: **Volume keluaran** (`#outputVolume`) untuk semua suara, dan **Volume suara TTS** (`#welcomeVolume`) khusus suara sambutan.
+
+- `applyOutputVolume` menyimpan nilai ke `localStorage['bultok:output-volume']`, mengatur `audio.volume` (bunyi halo mp3 dan bunyi hadiah dari server), lalu menyalin UI slider dan label persen.
+- `window.BultokVolume.get()` membagikan faktor 0..1 ke `public/welcome.js`; di sana `speakNow` mengalikan volume TTS (`voice.volume`) dengan faktor itu, baik untuk mesin Browser (`SpeechSynthesisUtterance.volume`) maupun Server (`<audio>.volume`).
+- `clampVolume` menganggap `null`/`''` (localStorage kosong) sebagai default 100%, bukan 0.
+
 ### Tarik ke bawah untuk memuat ulang
 
 Halaman punya pull-to-refresh sendiri (bukan scroll bawaan): `pointerdown` di area kosong mencatat titik awal, `pointermove` ke bawah lebih dari 14 px menampilkan `#pullRefresh`, dan `pointerup` melewati `PULL_TRIGGER` (96 px) memutar spinner lalu `window.location.reload()`. Gestur diabaikan kalau dimulai dari `button, input, select, textarea, a` supaya tidak bentrok dengan tombol pengaturan atau interaksi lain.
@@ -66,7 +74,14 @@ Foto besar hanya dikirim saat hadiah dianggap final: `repeatEnd` bernilai benar,
 
 `big-photo` membawa `giftTier`; klien memasang `public/frames/vipN.png` di atas avatar.
 
-Letak foto diatur tabel `FRAME_LAYOUT` di `public/index.html`: tiap tingkat punya `w` dan `h` (lebar/tinggi elips lubang dalam persen kotak bingkai, sudah ditambah 0,5% supaya tepi foto menyelip di bawah logam). Lubang selalu di tengah kanvas, jadi cukup `--hole-w`/`--hole-h` (plus `--hole-x`/`--hole-y` bila perlu digeser).
+Letak foto diatur tabel `FRAME_LAYOUT` di `public/index.html`: tiap tingkat punya `w`, `h` (lebar/tinggi elips foto dalam persen kotak bingkai) dan `x`, `y` (titik pusatnya). `applyDancerLook` menyalinnya ke `--hole-w`/`--hole-h`/`--hole-x`/`--hole-y`, dan `.big-photo-avatar` memakai `top`/`left` dari `--hole-x`/`--hole-y` dengan `translate(-50%, -50%)`.
+
+Aturan presisi: foto **di belakang** bingkai (z-index 1 vs 2) dan ukurannya dibuat lebih besar dari lubang supaya tepinya menyelip di bawah logam — tidak boleh ada piksel lubang yang tidak tertutup foto (latar tembus), dan foto juga tidak boleh menyembul ke area transparan bingkai. Nilai tabel dihitung dengan:
+
+    python3 scripts/fit-frames.py      # cetak tabel paling pas
+    python3 scripts/check-frame-fit.py # verifikasi: gap dan sembul harus 0 px
+
+`check-frame-fit.py` dipanggil juga oleh `scripts/test-floating.js`, jadi geometri bingkai ikut dijaga tes (dilewati kalau python3/numpy/Pillow tidak ada).
 
 Bingkai dibuat ulang dari `1798551411048.jpg` dengan `python3 scripts/extract-frames.py` (butuh numpy + Pillow). Skrip itu: mengukur latar dari pinggir foto, membuat alpha halus dari jarak ke warna latar (`MATTE_LO`/`MATTE_HI`), membuang bayangan jatuh di sekitar bingkai (`BODY_DISTANCE` + `HALO_RADIUS`), menyimpan hanya komponen besar (`MIN_BLOB_AREA`, supaya kilau desain tetap ada tapi bercak kecil hilang), menutup lubang kecil di dalam logam, memaksa lubang wajah jadi elips transparan bersih, lalu membersihkan warna tepi dari warna latar. Sesudah itu jalankan `python3 scripts/measure-frames.py` (tanpa dependensi) untuk mencetak tabel `FRAME_LAYOUT` final: skrip memancarkan sinar dari tengah sampai menyentuh logam lalu mencocokkan elips. Naikkan `FRAME_VERSION` setiap bingkai diganti agar OBS tidak memakai gambar lama dari cache.
 
@@ -125,6 +140,7 @@ Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol 
 ## Uji
 
 - `npm test` → `scripts/test-welcome.js` (24 kasus), `scripts/test-user-info.js` (8 kasus), `scripts/test-tts.js` (16 kasus), `scripts/test-floating.js` (9 kasus), `scripts/test-gift.js` (3 kasus).
+- `scripts/test-audio.js` menguji volume keluaran: pembulatan 0-100, faktor volume, slider di panel, penerapan ke suara server dan TTS, penyimpanan di localStorage, dan pembagian ke `welcome.js`.
 - `scripts/test-floating.js` juga menguji mesin arak-arakan: slot tiap pemain tidak menumpuk (`formationPoint`), pergantian bentuk diblender (`formationAt`), pendorong jarak (`separatePoints`), pembagian foto anak (`chickTargetFor`), orbit anak (`childOrbitPoint`), fase pecah (`burstProgress`/`burstSpread`/`childFade`), ukuran anak separuh induk, urutan lapisan bingkai di atas foto, gerakan yang boleh lewat tepi layar, dan pull-to-refresh.
 - `scripts/test-gift.js` menjalankan `server.js` sungguhan di port 45871 dengan konektor TikTok palsu (`require.cache`), lalu memeriksa pesan `big-photo`, `giftTier`, dan timer cadangan hadiah.
 - Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).
