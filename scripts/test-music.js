@@ -200,6 +200,7 @@ async function runtimeSuite(options = {}) {
             this.videoId = config.videoId;
             this.state = -1;
             this.setVolume = (value) => self.calls.push(['setVolume', value]);
+            this.setLoop = (value) => self.calls.push(['setLoop', value]);
             this.playVideo = () => {
                 self.calls.push(['playVideo']);
                 self.state = 1;
@@ -239,6 +240,7 @@ async function run() {
             'musicVolumeValue',
             'musicSaveAll',
             'musicReset',
+            'musicRepeat',
             'musicBadge',
             'musicError'
         ]) {
@@ -372,7 +374,10 @@ async function run() {
     await test('musik tetap jalan saat pindah tab', () => {
         assert(/document\.addEventListener\('pointerdown', resumeMusicOnGesture/.test(html), 'tidak ada pemulihan setelah gestur');
         assert(/PlayerState\.PLAYING/.test(html), 'status pemutaran tidak dipantau');
-        assert(/PlayerState\.ENDED[\s\S]{0,80}playVideo\(\)/.test(html), 'musik berhenti di akhir video');
+        assert(
+            /PlayerState\.ENDED[\s\S]{0,140}musicState\.repeat[\s\S]{0,80}playVideo\(\)/.test(html),
+            'musik berhenti di akhir video'
+        );
     });
 
     await test('alur nyata: simpan URL lalu putar lewat pemutar YouTube', async () => {
@@ -452,7 +457,7 @@ async function run() {
     await test('alur nyata: reset menghentikan musik dan mengosongkan penyimpanan', async () => {
         const ctx = await runtimeSuite({
             storage: [
-                ['bultok:music', JSON.stringify({ url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', on: true, volume: 40 })],
+                ['bultok:music', JSON.stringify({ url: 'https://youtu.be/dQw4w9WgXcQ', videoId: 'dQw4w9WgXcQ', on: true, volume: 40, repeat: false })],
                 ['bultok:username', 'kdsmedia'],
                 ['bultok:output-volume', '80']
             ]
@@ -479,6 +484,65 @@ async function run() {
         assert.strictEqual(ctx.elements.get('musicBadge').textContent, 'Mati', 'badge tidak kembali mati');
         assert.strictEqual(ctx.elements.get('musicVolumeValue').textContent, '60%', 'volume tidak kembali 60%');
         assert.strictEqual(ctx.elements.get('musicUrl').value, '', 'kolom URL tidak dikosongkan');
+        assert.strictEqual(ctx.api.state().repeat, true, 'repeat tidak kembali aktif');
+        assert.strictEqual(ctx.elements.get('musicRepeat').checked, true, 'sakelar repeat tidak kembali aktif');
+    });
+
+    await test('sakelar repeat tersedia dan bisa dimatikan', () => {
+        assert(/id="musicRepeat"/.test(html), 'sakelar repeat tidak ada');
+        assert(/Ulang otomatis \(repeat\)/.test(html), 'label sakelar repeat tidak ada');
+        assert(/MUSIC_DEFAULT = \{[^}]*repeat: true/.test(html), 'repeat tidak aktif secara default');
+        assert(/repeat: raw\.repeat !== false/.test(html), 'status repeat tidak dibaca dari penyimpanan');
+        assert(/setMusicRepeat\(el\.repeat\.checked\)/.test(html), 'sakelar repeat tidak terhubung');
+        assert(/setLoop\(Boolean\(musicState\.repeat\)\)/.test(html), 'pemutar tidak menerima status repeat');
+    });
+
+    await test('alur nyata: repeat bisa dimatikan dan diingat', async () => {
+        const ctx = await runtimeSuite();
+        ctx.elements.get('musicUrl').value = 'https://youtu.be/dQw4w9WgXcQ';
+        ctx.elements.get('musicSaveUrl').fire('click');
+        ctx.elements.get('musicToggle').checked = true;
+        ctx.elements.get('musicToggle').fire('change');
+
+        const players = ctx.installYouTube();
+        ctx.fakeWindow.onYouTubeIframeAPIReady();
+        players[0].config.events.onReady();
+
+        assert.strictEqual(ctx.api.state().repeat, true, 'repeat tidak aktif secara default');
+        assert(
+            players[0].calls.some((call) => call[0] === 'setLoop' && call[1] === true),
+            'setLoop(true) tidak dipanggil saat siap'
+        );
+
+        players[0].config.events.onStateChange({ data: 0 });
+        assert(
+            players[0].calls.filter((call) => call[0] === 'playVideo').length >= 2,
+            'video tidak diulang saat repeat aktif'
+        );
+
+        const repeat = ctx.elements.get('musicRepeat');
+        repeat.checked = false;
+        repeat.fire('change');
+        assert.strictEqual(ctx.api.state().repeat, false, 'status repeat tidak berubah');
+        assert(
+            players[0].calls.some((call) => call[0] === 'setLoop' && call[1] === false),
+            'setLoop(false) tidak dipanggil'
+        );
+
+        const before = players[0].calls.filter((call) => call[0] === 'playVideo').length;
+        players[0].config.events.onStateChange({ data: 0 });
+        assert.strictEqual(
+            players[0].calls.filter((call) => call[0] === 'playVideo').length,
+            before,
+            'video masih diulang padahal repeat mati'
+        );
+
+        ctx.elements.get('musicSaveAll').fire('click');
+        assert(ctx.storage.get('bultok:music').includes('"repeat":false'), 'status repeat tidak tersimpan');
+
+        const reloaded = await runtimeSuite({ storage: Array.from(ctx.storage.entries()) });
+        assert.strictEqual(reloaded.api.state().repeat, false, 'status repeat tidak dipulihkan');
+        assert.strictEqual(reloaded.elements.get('musicRepeat').checked, false, 'sakelar repeat tidak mengikuti simpanan');
     });
 
     console.log(`\n${passed} lulus, ${failed} gagal`);

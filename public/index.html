@@ -1484,6 +1484,12 @@
                     <span class="sp-switch-text">Musik latar (ON/OFF)</span>
                 </label>
 
+                <label class="sp-switch compact" for="musicRepeat">
+                    <input type="checkbox" id="musicRepeat" checked />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Ulang otomatis (repeat)</span>
+                </label>
+
                 <div class="sp-slider">
                     <span>Volume musik</span>
                     <input type="range" id="musicVolume" min="0" max="100" step="1" value="60" />
@@ -1609,7 +1615,7 @@
 
         // ---------- Musik latar YouTube ----------
         const MUSIC_KEY = 'bultok:music';
-        const MUSIC_DEFAULT = { url: '', videoId: '', on: false, volume: 60 };
+        const MUSIC_DEFAULT = { url: '', videoId: '', on: false, volume: 60, repeat: true };
         const MUSIC_MESSAGES = {
             2: 'URL video tidak valid.',
             5: 'Pemutar HTML5 gagal di perangkat ini.',
@@ -1694,7 +1700,8 @@
                 url: url || (videoId ? `https://youtu.be/${videoId}` : ''),
                 videoId,
                 on: raw.on === true && Boolean(videoId),
-                volume: clampMusicVolume(raw.volume)
+                volume: clampMusicVolume(raw.volume),
+                repeat: raw.repeat !== false
             };
         }
 
@@ -1711,6 +1718,7 @@
                 url: document.getElementById('musicUrl'),
                 error: document.getElementById('musicError'),
                 toggle: document.getElementById('musicToggle'),
+                repeat: document.getElementById('musicRepeat'),
                 volume: document.getElementById('musicVolume'),
                 volumeValue: document.getElementById('musicVolumeValue'),
                 badge: document.getElementById('musicBadge'),
@@ -1739,6 +1747,9 @@
             if (el.toggle) {
                 el.toggle.checked = musicState.on;
             }
+            if (el.repeat) {
+                el.repeat.checked = musicState.repeat;
+            }
             if (el.volume) {
                 el.volume.value = String(musicState.volume);
             }
@@ -1753,7 +1764,7 @@
                 if (!musicState.videoId) {
                     el.note.textContent = 'Tempel URL YouTube lalu tekan Simpan URL.';
                 } else if (musicState.on) {
-                    el.note.textContent = 'Musik diputar lewat pemutar YouTube resmi.';
+                    el.note.textContent = `Musik diputar lewat pemutar YouTube resmi · repeat ${musicState.repeat ? 'aktif' : 'mati'}.`;
                 } else {
                     el.note.textContent = 'Musik siap diputar. Tekan ON untuk mulai.';
                 }
@@ -1822,6 +1833,7 @@
                             return;
                         }
                         musicPlayer.setVolume(musicState.volume);
+                        applyMusicRepeat();
                         if (musicState.on) {
                             musicPlayer.playVideo();
                         }
@@ -1831,7 +1843,15 @@
                             return;
                         }
                         if (event.data === window.YT.PlayerState.ENDED) {
-                            musicPlayer.playVideo();
+                            if (musicState.repeat) {
+                                musicPlayer.playVideo();
+                            } else {
+                                musicWantsPlay = false;
+                                const el = musicElements();
+                                if (el.note) {
+                                    el.note.textContent = 'Musik selesai (repeat mati). Tekan Tes Putar untuk mengulang.';
+                                }
+                            }
                         }
                     },
                     onError: function (event) {
@@ -1862,6 +1882,7 @@
             if (typeof player.setVolume === 'function') {
                 player.setVolume(musicState.volume);
             }
+            applyMusicRepeat();
             const current = musicPlayerVideoId();
             if (current && current !== musicState.videoId && typeof player.loadVideoById === 'function') {
                 player.loadVideoById(musicState.videoId);
@@ -1870,6 +1891,23 @@
             if (typeof player.playVideo === 'function') {
                 player.playVideo();
             }
+        }
+
+        function applyMusicRepeat() {
+            if (!musicPlayer || typeof musicPlayer.setLoop !== 'function') {
+                return;
+            }
+            try {
+                musicPlayer.setLoop(Boolean(musicState.repeat));
+            } catch (err) {
+                /* pemutar belum siap menerima perintah */
+            }
+        }
+
+        function setMusicRepeat(on) {
+            musicState.repeat = Boolean(on);
+            applyMusicRepeat();
+            updateMusicUi();
         }
 
         function stopMusic() {
@@ -2067,6 +2105,10 @@
 
             if (el.toggle) {
                 el.toggle.addEventListener('change', () => setMusicOn(el.toggle.checked));
+            }
+
+            if (el.repeat) {
+                el.repeat.addEventListener('change', () => setMusicRepeat(el.repeat.checked));
             }
 
             if (el.volume) {
