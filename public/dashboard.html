@@ -335,6 +335,7 @@
                 <div class="name">${esc(user.name || 'Pengguna BULTOK')}</div>
                 <div class="email">${esc(user.email)}</div>
             </div>
+            ${user.admin ? '<a class="sid-btn ghost sm" href="/admin.html">Admin Panel</a>' : ''}
             <button class="sid-btn ghost sm" id="logout" type="button">Keluar</button>`;
         $('logout').addEventListener('click', () => SID.logout());
     }

@@ -20,6 +20,21 @@
         .topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
         .who { display: flex; align-items: center; gap: 12px; font-size: 13px; }
         .who img { width: 40px; height: 40px; border-radius: 50%; }
+        .who .back { text-decoration: none; }
+
+        .key-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 14px; }
+        .key-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: 1px; }
+        .key-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        .pkg-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+        .pkg { border: 1px solid var(--sid-line); border-radius: 14px; padding: 14px; background: rgba(12, 19, 32, 0.7); display: grid; gap: 6px; }
+        .pkg h4 { margin: 0; font-size: 14px; }
+        .pkg .row { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--sid-muted); }
+        .pkg .row b { color: var(--sid-text); font-variant-numeric: tabular-nums; }
+        .pkg .acts { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+        .pkg.off { opacity: 0.72; }
+
+        .user-count { font-size: 12px; color: var(--sid-muted); margin: 0 0 10px; }
     </style>
 </head>
 <body class="sid">
@@ -83,16 +98,20 @@
 
         <section class="sid-card" data-panel="users" hidden>
             <h3>Daftar pengguna</h3>
+            <p class="sid-muted" style="margin-top:-4px">
+                Seluruh akun yang terdaftar di BULTOK, diambil langsung dari database.
+            </p>
             <div class="sid-toolbar">
                 <input id="userSearch" placeholder="Cari nama, email, atau ID pengguna" style="flex:1;min-width:220px;background:rgba(6,10,18,.9);border:1px solid var(--sid-line);border-radius:10px;color:var(--sid-text);padding:10px 12px;font-size:13px">
                 <button class="sid-btn sm ghost" id="userReload" type="button">Muat ulang</button>
             </div>
+            <p class="user-count" id="userCount">Memuat jumlah pengguna...</p>
             <div class="sid-scroll">
                 <table class="sid-table">
                     <thead>
-                    <tr><th>Nama</th><th>Email</th><th>ID Google</th><th>Status paket</th><th>Berakhir</th><th>Login terakhir</th></tr>
+                    <tr><th>Nama</th><th>Email</th><th>ID</th><th>Terdaftar</th><th>Status akun</th><th>Paket</th><th>Masa aktif</th><th></th></tr>
                     </thead>
-                    <tbody id="userBody"><tr><td colspan="6" class="sid-muted">Memuat...</td></tr></tbody>
+                    <tbody id="userBody"><tr><td colspan="8" class="sid-muted">Memuat...</td></tr></tbody>
                 </table>
             </div>
         </section>
@@ -105,18 +124,42 @@
                 <div class="sid-field"><label>Harga (Rp)</label><input id="pkgPrice" type="number" min="0" placeholder="150000"></div>
                 <div class="sid-field"><label>&nbsp;</label><button class="sid-btn sm" id="pkgCreate" type="button">Tambah paket</button></div>
             </div>
-            <div class="sid-scroll">
-                <table class="sid-table">
-                    <thead>
-                    <tr><th>ID</th><th>Nama</th><th>Durasi</th><th>Harga</th><th>Status</th><th>Aksi</th></tr>
-                    </thead>
-                    <tbody id="packageBody"><tr><td colspan="6" class="sid-muted">Memuat...</td></tr></tbody>
-                </table>
-            </div>
+            <div class="pkg-grid" id="packageBody"><p class="sid-muted">Memuat paket...</p></div>
+            <p class="sid-muted" style="margin:14px 0 0">
+                Menonaktifkan paket hanya menutup penjualan baru; masa aktif pengguna yang sudah membelinya tidak berubah.
+            </p>
         </section>
 
         <section class="sid-card" data-panel="keys" hidden>
-            <h3>Pengelolaan API key</h3>
+            <h3>Kunci API sistem</h3>
+            <p class="sid-muted" style="margin-top:-4px">
+                Kunci ini dipakai server untuk layanan eksternal. Nilainya tidak pernah dikirim ke browser
+                dan tidak dicatat di log; yang tampil hanya bentuk tersamarkan.
+            </p>
+            <div class="key-status">
+                <span>Status:</span>
+                <span id="sysKeyBadge" class="sid-badge muted">Memuat...</span>
+                <span class="key-value" id="sysKeyMasked">-</span>
+            </div>
+            <div class="sid-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin:0 0 10px">
+                <div class="sid-field">
+                    <label>API Key</label>
+                    <input id="sysKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="tempel API Key di sini">
+                </div>
+                <div class="sid-field">
+                    <label>&nbsp;</label>
+                    <div class="key-actions">
+                        <button class="sid-btn sm" id="sysKeyAdd" type="button">TAMBAH API KEY</button>
+                        <button class="sid-btn sm" id="sysKeyEdit" type="button" hidden>UBAH API KEY</button>
+                        <button class="sid-btn danger sm" id="sysKeyDelete" type="button" hidden>HAPUS API KEY</button>
+                    </div>
+                </div>
+            </div>
+            <p class="sid-muted" id="sysKeyHint" style="margin:0 0 18px">
+                Minimal 16 karakter tanpa spasi. Nilai lama tidak bisa dilihat lagi setelah disimpan.
+            </p>
+
+            <h3>Kunci koneksi OBS</h3>
             <p class="sid-muted" style="margin-top:-4px">
                 Kunci dipakai untuk menghubungkan overlay OBS ke server tanpa login Google di dalam OBS.
                 Kunci hanya ditampilkan sekali saat dibuat.
@@ -153,7 +196,7 @@
         </section>
     </div>
 
-    <div class="sid-footer">Hanya appsidhanie@gmail.com yang dapat mengonfirmasi atau menolak pembayaran.</div>
+    <div class="sid-footer">Hanya akun administrator BULTOK yang dapat membuka panel ini.</div>
 </div>
 
 <div class="sid-modal" id="trxModal" hidden>
@@ -172,6 +215,37 @@
     </div>
 </div>
 
+<div class="sid-modal" id="userModal" hidden>
+    <div class="sid-card">
+        <h3>Kelola pengguna</h3>
+        <div id="userDetail"></div>
+        <div class="sid-field" style="margin-top:14px">
+            <label>Tetapkan paket</label>
+            <select id="userPackageSelect"></select>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px">
+            <button class="sid-btn ghost sm" id="userClose" type="button">TUTUP</button>
+            <button class="sid-btn danger sm" id="userToggle" type="button">NONAKTIFKAN AKUN</button>
+            <button class="sid-btn ok sm" id="userApplyPackage" type="button">TERAPKAN PAKET</button>
+        </div>
+    </div>
+</div>
+
+<div class="sid-modal" id="pkgModal" hidden>
+    <div class="sid-card">
+        <h3 id="pkgModalTitle">Edit paket</h3>
+        <div class="sid-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:12px">
+            <div class="sid-field"><label>Nama paket</label><input id="pkgEditName"></div>
+            <div class="sid-field"><label>Durasi (hari)</label><input id="pkgEditDays" type="number" min="1"></div>
+            <div class="sid-field"><label>Harga (Rp)</label><input id="pkgEditPrice" type="number" min="0"></div>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px">
+            <button class="sid-btn ghost sm" id="pkgEditCancel" type="button">BATAL</button>
+            <button class="sid-btn ok sm" id="pkgEditSave" type="button">SIMPAN</button>
+        </div>
+    </div>
+</div>
+
 <script src="/app/client.js"></script>
 <script>
 (() => {
@@ -179,6 +253,9 @@
 
     const $ = (id) => document.getElementById(id);
     let currentTransaction = null;
+    let currentUser = null;
+    let packages = [];
+    let editingPackage = null;
 
     function showPanel(name) {
         document.querySelectorAll('[data-panel]').forEach((panel) => {
@@ -286,49 +363,173 @@
     async function loadUsers() {
         const query = $('userSearch').value.trim();
         const data = await SID.api(`/admin/users?q=${encodeURIComponent(query)}`);
+        $('userCount').textContent = query
+            ? `${data.users.length} pengguna cocok dengan pencarian "${query}"`
+            : `${data.users.length} pengguna terdaftar`;
         $('userBody').innerHTML = data.users.length ? data.users.map((user) => `
             <tr>
                 <td>${SID.escapeHtml(user.name || '-')}${user.admin ? ' <span class="sid-badge muted">admin</span>' : ''}</td>
                 <td>${SID.escapeHtml(user.email || '-')}</td>
                 <td style="font-size:11.5px">${SID.escapeHtml(user.id)}</td>
-                <td>${SID.badge(user.subscription.state)}</td>
+                <td>${user.createdAt ? SID.dateTime(user.createdAt) : '-'}</td>
+                <td>${user.active === false
+                    ? '<span class="sid-badge bad">nonaktif</span>'
+                    : '<span class="sid-badge ok">aktif</span>'}</td>
+                <td>${user.subscription.active ? SID.escapeHtml(user.subscription.package.name) : '-'}</td>
                 <td>${user.subscription.endsAt ? SID.dateTime(user.subscription.endsAt) : '-'}</td>
-                <td>${SID.dateTime(user.lastLoginAt)}</td>
-            </tr>`).join('') : '<tr><td colspan="6" class="sid-muted">Belum ada pengguna.</td></tr>';
+                <td><button class="sid-btn ghost sm" data-manage="${SID.escapeHtml(user.id)}">KELOLA PENGGUNA</button></td>
+            </tr>`).join('') : '<tr><td colspan="8" class="sid-muted">Belum ada pengguna.</td></tr>';
+        $('userBody').querySelectorAll('[data-manage]').forEach((button) => {
+            button.addEventListener('click', () => openUser(button.getAttribute('data-manage')));
+        });
+    }
+
+    // ---------- kelola pengguna ----------
+    async function openUser(id) {
+        try {
+            const [data, packages] = await Promise.all([
+                SID.api(`/admin/users/${encodeURIComponent(id)}`),
+                SID.api('/admin/packages')
+            ]);
+            currentUser = data.user;
+            const sub = data.subscription;
+            const history = data.transactions.length ? data.transactions.map((item) => `
+                <div class="sid-row">
+                    <span>${SID.escapeHtml(item.id)} &middot; ${SID.escapeHtml(item.packageName)}</span>
+                    <strong>${SID.badge(item.status)}</strong>
+                </div>`).join('') : '<p class="sid-muted">Belum ada transaksi.</p>';
+            $('userDetail').innerHTML = `
+                <div class="sid-row"><span>Nama</span><strong>${SID.escapeHtml(currentUser.name || '-')}</strong></div>
+                <div class="sid-row"><span>Email</span><strong>${SID.escapeHtml(currentUser.email || '-')}</strong></div>
+                <div class="sid-row"><span>ID pengguna</span><strong style="font-size:12px">${SID.escapeHtml(currentUser.id)}</strong></div>
+                <div class="sid-row"><span>Terdaftar</span><strong>${currentUser.createdAt ? SID.dateTime(currentUser.createdAt) : '-'}</strong></div>
+                <div class="sid-row"><span>Login terakhir</span><strong>${currentUser.lastLoginAt ? SID.dateTime(currentUser.lastLoginAt) : '-'}</strong></div>
+                <div class="sid-row"><span>Status akun</span><strong>${currentUser.active === false ? 'Nonaktif' : 'Aktif'}</strong></div>
+                <div class="sid-row"><span>Paket aktif</span><strong>${sub.active ? SID.escapeHtml(sub.package.name) : '-'}</strong></div>
+                <div class="sid-row"><span>Mulai berlangganan</span><strong>${sub.startedAt ? SID.dateTime(sub.startedAt) : '-'}</strong></div>
+                <div class="sid-row"><span>Berakhir</span><strong>${sub.endsAt ? SID.dateTime(sub.endsAt) : '-'}</strong></div>
+                <h3 style="margin:16px 0 6px">Riwayat transaksi</h3>
+                ${history}`;
+            $('userPackageSelect').innerHTML = ['<option value="">Pilih paket...</option>']
+                .concat(packages.packages.map((item) => `
+                    <option value="${SID.escapeHtml(item.id)}">
+                        ${SID.escapeHtml(item.name)} (${item.days} hari) - ${SID.rupiah(item.price)}${item.active ? '' : ' [NONAKTIF]'}
+                    </option>`))
+                .join('');
+            $('userToggle').textContent = currentUser.active === false ? 'AKTIFKAN AKUN' : 'NONAKTIFKAN AKUN';
+            $('userToggle').className = currentUser.active === false ? 'sid-btn ok sm' : 'sid-btn danger sm';
+            $('userToggle').disabled = Boolean(currentUser.admin);
+            $('userToggle').title = currentUser.admin ? 'Akun administrator tidak bisa dinonaktifkan.' : '';
+            $('userModal').hidden = false;
+        } catch (err) {
+            SID.toast(err.message, 'bad');
+        }
     }
 
     async function loadPackages() {
         const data = await SID.api('/admin/packages');
-        $('packageBody').innerHTML = data.packages.map((item) => `
-            <tr>
-                <td style="font-size:11.5px">${SID.escapeHtml(item.id)}</td>
-                <td>${SID.escapeHtml(item.name)}</td>
-                <td>${item.days} hari</td>
-                <td>${SID.rupiah(item.price)}</td>
-                <td>${item.active ? '<span class="sid-badge ok">ON</span>' : '<span class="sid-badge muted">OFF</span>'}</td>
-                <td>
-                    <button class="sid-btn ghost sm" data-toggle="${SID.escapeHtml(item.id)}" data-active="${item.active ? 1 : 0}">
-                        ${item.active ? 'Matikan' : 'Aktifkan'}
+        packages = data.packages;
+        $('packageBody').innerHTML = data.packages.length ? data.packages.map((item) => `
+            <div class="pkg ${item.active ? '' : 'off'}">
+                <h4>${SID.escapeHtml(item.name)}</h4>
+                <div class="row"><span>Durasi</span><b>${item.days} hari</b></div>
+                <div class="row"><span>Harga</span><b>${SID.rupiah(item.price)}</b></div>
+                <div class="row"><span>Status</span><b>${item.active
+                    ? '<span class="sid-badge ok">ON</span>'
+                    : '<span class="sid-badge muted">NONAKTIF</span>'}</b></div>
+                <div class="acts">
+                    <button class="sid-btn ghost sm" data-edit="${SID.escapeHtml(item.id)}">EDIT</button>
+                    <button class="sid-btn sm ${item.active ? 'danger' : 'ok'}"
+                            data-toggle="${SID.escapeHtml(item.id)}" data-active="${item.active ? 1 : 0}">
+                        ${item.active ? 'MATIKAN' : 'AKTIFKAN'}
                     </button>
-                </td>
-            </tr>`).join('');
+                </div>
+            </div>`).join('') : '<p class="sid-muted">Belum ada paket.</p>';
         $('packageBody').querySelectorAll('[data-toggle]').forEach((button) => {
             button.addEventListener('click', async () => {
+                const willBeActive = button.getAttribute('data-active') !== '1';
+                const label = button.closest('.pkg').querySelector('h4').textContent;
+                if (!window.confirm(willBeActive
+                    ? `Aktifkan ${label}? Paket akan bisa dibeli lagi.`
+                    : `Nonaktifkan ${label}? Paket tidak bisa dibeli lagi, tetapi langganan yang sudah berjalan tetap aktif.`)) {
+                    return;
+                }
                 try {
                     await SID.api(`/admin/packages/${button.getAttribute('data-toggle')}`, {
                         method: 'PATCH',
-                        body: { active: button.getAttribute('data-active') !== '1' }
+                        body: { active: willBeActive }
                     });
                     await loadPackages();
-                    SID.toast('Status paket diperbarui.', 'ok');
+                    SID.toast(willBeActive ? 'Paket diaktifkan.' : 'Paket dinonaktifkan.', 'ok');
                 } catch (err) {
                     SID.toast(err.message, 'bad');
                 }
             });
         });
+        $('packageBody').querySelectorAll('[data-edit]').forEach((button) => {
+            button.addEventListener('click', () => openPackageEdit(button.getAttribute('data-edit')));
+        });
+    }
+
+    function openPackageEdit(id) {
+        const item = packages.find((entry) => entry.id === id);
+        if (!item) {
+            return;
+        }
+        editingPackage = item.id;
+        $('pkgModalTitle').textContent = `Edit ${item.name}`;
+        $('pkgEditName').value = item.name;
+        $('pkgEditDays').value = item.days;
+        $('pkgEditPrice').value = item.price;
+        $('pkgModal').hidden = false;
+    }
+
+    const SYS_KEY_LABEL = {
+        BELUM_ADA: 'BELUM ADA API KEY',
+        TERSIMPAN: 'API KEY TERSIMPAN',
+        AKTIF: 'API KEY AKTIF',
+        TIDAK_VALID: 'API KEY TIDAK VALID',
+        TERJADI_KESALAHAN: 'TERJADI KESALAHAN'
+    };
+
+    async function loadSystemKey() {
+        const data = await SID.api('/admin/system-key');
+        const key = data.key;
+        const label = SYS_KEY_LABEL[key.status] || key.status;
+        const tone = {
+            BELUM_ADA: 'muted',
+            TERSIMPAN: 'warn',
+            AKTIF: 'ok',
+            TIDAK_VALID: 'bad',
+            TERJADI_KESALAHAN: 'bad'
+        }[key.status] || 'muted';
+        $('sysKeyBadge').textContent = label;
+        $('sysKeyBadge').className = `sid-badge ${tone}`;
+        $('sysKeyMasked').textContent = key.masked || '-';
+        const exists = key.status !== 'BELUM_ADA';
+        $('sysKeyAdd').hidden = exists;
+        $('sysKeyEdit').hidden = !exists;
+        $('sysKeyDelete').hidden = !exists;
+        $('sysKeyHint').textContent = exists
+            ? `Terakhir diubah ${SID.dateTime(key.updatedAt)} oleh ${key.updatedBy || 'administrator'}. Nilai kunci tidak bisa ditampilkan lagi.`
+            : 'Minimal 16 karakter tanpa spasi. Nilai lama tidak bisa dilihat lagi setelah disimpan.';
+    }
+
+    function readSystemKeyInput() {
+        const value = $('sysKeyInput').value.trim();
+        if (value.length < 16) {
+            SID.toast('API Key minimal 16 karakter.', 'bad');
+            return null;
+        }
+        if (/\s/.test(value)) {
+            SID.toast('API Key tidak boleh mengandung spasi.', 'bad');
+            return null;
+        }
+        return value;
     }
 
     async function loadKeys() {
+        await loadSystemKey();
         const data = await SID.api('/admin/api-keys');
         $('keyBody').innerHTML = data.keys.length ? data.keys.map((key) => `
             <tr>
@@ -385,6 +586,7 @@
                 <div style="font-weight:700">${SID.escapeHtml(session.user.name)}</div>
                 <div class="sid-muted">${SID.escapeHtml(session.user.email)}</div>
             </div>
+            <a class="sid-btn ghost sm back" href="/dashboard.html">Dashboard</a>
             <button class="sid-btn ghost sm" id="logout" type="button">Keluar</button>`;
         $('logout').addEventListener('click', () => SID.logout());
 
@@ -438,6 +640,147 @@
                 $('newKeyBox').hidden = false;
                 $('newKeyValue').textContent = created.key;
                 await loadKeys();
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('sysKeyAdd').addEventListener('click', async () => {
+            const value = readSystemKeyInput();
+            if (!value) return;
+            try {
+                await SID.api('/admin/system-key', { body: { value } });
+                $('sysKeyInput').value = '';
+                await loadSystemKey();
+                SID.toast('API Key tersimpan.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('sysKeyEdit').addEventListener('click', async () => {
+            const value = readSystemKeyInput();
+            if (!value) return;
+            if (!window.confirm('Ganti API Key yang tersimpan dengan nilai baru?')) {
+                return;
+            }
+            try {
+                await SID.api('/admin/system-key', { method: 'PATCH', body: { value } });
+                $('sysKeyInput').value = '';
+                await loadSystemKey();
+                SID.toast('API Key diperbarui.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('sysKeyDelete').addEventListener('click', async () => {
+            if (!window.confirm('Hapus API Key yang tersimpan? Tindakan ini tidak bisa dibatalkan.')) {
+                return;
+            }
+            try {
+                await SID.api('/admin/system-key', { method: 'DELETE' });
+                $('sysKeyInput').value = '';
+                await loadSystemKey();
+                SID.toast('API Key dihapus.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('userClose').addEventListener('click', () => { $('userModal').hidden = true; });
+        $('userModal').addEventListener('click', (event) => {
+            if (event.target === $('userModal')) {
+                $('userModal').hidden = true;
+            }
+        });
+
+
+
+
+
+
+
+
+
+        $('userToggle').addEventListener('click', async () => {
+            if (!currentUser) return;
+            const nextActive = currentUser.active === false;
+            if (!window.confirm(nextActive
+                ? `Aktifkan kembali akun ${currentUser.email}?`
+                : `Nonaktifkan akun ${currentUser.email}? Pengguna tidak bisa login sampai diaktifkan lagi.`)) {
+                return;
+            }
+            try {
+                const data = await SID.api(`/admin/users/${encodeURIComponent(currentUser.id)}`, {
+                    method: 'PATCH',
+                    body: { active: nextActive }
+                });
+                currentUser = data.user;
+                await openUser(currentUser.id);
+                await loadUsers();
+                SID.toast(nextActive ? 'Akun diaktifkan.' : 'Akun dinonaktifkan.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('userApplyPackage').addEventListener('click', async () => {
+            if (!currentUser) return;
+            const packageId = $('userPackageSelect').value;
+            if (!packageId) {
+                SID.toast('Pilih paket terlebih dahulu.', 'bad');
+                return;
+            }
+            const label = $('userPackageSelect').selectedOptions[0].textContent.trim();
+            if (!window.confirm(`Tetapkan ${label} untuk ${currentUser.email}? Masa aktif dihitung dari sekarang.`)) {
+                return;
+            }
+            try {
+                await SID.api(`/admin/users/${encodeURIComponent(currentUser.id)}/package`, {
+                    body: { packageId }
+                });
+                await openUser(currentUser.id);
+                await loadUsers();
+                SID.toast('Paket pengguna diperbarui.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('pkgEditCancel').addEventListener('click', () => { $('pkgModal').hidden = true; });
+        $('pkgModal').addEventListener('click', (event) => {
+            if (event.target === $('pkgModal')) {
+                $('pkgModal').hidden = true;
+            }
+        });
+
+        $('pkgEditSave').addEventListener('click', async () => {
+            if (!editingPackage) return;
+            const name = $('pkgEditName').value.trim();
+            const days = Number($('pkgEditDays').value);
+            const price = Number($('pkgEditPrice').value);
+            if (!name) {
+                SID.toast('Nama paket wajib diisi.', 'bad');
+                return;
+            }
+            if (!Number.isFinite(days) || days <= 0) {
+                SID.toast('Durasi harus berupa angka lebih dari 0.', 'bad');
+                return;
+            }
+            if (!Number.isFinite(price) || price < 0) {
+                SID.toast('Harga harus berupa angka dan tidak negatif.', 'bad');
+                return;
+            }
+            try {
+                await SID.api(`/admin/packages/${encodeURIComponent(editingPackage)}`, {
+                    method: 'PATCH',
+                    body: { name, days, price }
+                });
+                $('pkgModal').hidden = true;
+                editingPackage = null;
+                await loadPackages();
+                SID.toast('Paket disimpan.', 'ok');
             } catch (err) {
                 SID.toast(err.message, 'bad');
             }

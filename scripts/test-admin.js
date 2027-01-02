@@ -249,6 +249,342 @@ async function main() {
         assert.strictEqual(check.body.packages.find((item) => item.id === 'PKG-P7').price, 25000);
     });
 
+    await test('halaman admin ditolak untuk pengguna biasa dan tamu', async () => {
+        const open = async (cookie) => {
+            const response = await fetch(`http://127.0.0.1:${PORT}/admin.html`, {
+                redirect: 'manual',
+                headers: cookie ? { cookie } : {}
+            });
+            return { status: response.status, location: response.headers.get('location') };
+        };
+
+        const guest = await open(null);
+        assert.strictEqual(guest.status, 302);
+        assert.strictEqual(guest.location, '/login.html');
+
+        const biasa = await open(user.cookie);
+        assert.strictEqual(biasa.status, 302);
+        assert.strictEqual(biasa.location, '/dashboard.html');
+
+        const owner = await open(admin.cookie);
+        assert.strictEqual(owner.status, 200);
+    });
+
+    await test('dashboard hanya menampilkan tautan admin untuk administrator', async () => {
+        const html = await (await fetch(`http://127.0.0.1:${PORT}/dashboard.html`)).text();
+        assert.ok(html.includes("href=\"/admin.html\""), 'tautan admin harus ada di markup');
+        assert.ok(html.includes('user.admin ?'), 'tautan admin harus bersyarat admin');
+    });
+
+    await test('kunci API sistem: tambah, ubah, hapus, dan nilainya tidak pernah dikirim balik', async () => {
+        const empty = await session.api(PORT, '/admin/system-key', { cookie: admin.cookie });
+        assert.strictEqual(empty.status, 200);
+        assert.strictEqual(empty.body.key.status, 'BELUM_ADA');
+
+        const tooShort = await session.api(PORT, '/admin/system-key', {
+            cookie: admin.cookie,
+            body: { value: 'pendek' }
+        });
+        assert.strictEqual(tooShort.status, 400);
+
+        const withSpace = await session.api(PORT, '/admin/system-key', {
+            cookie: admin.cookie,
+            body: { value: 'kunci dengan spasi di tengah' }
+        });
+        assert.strictEqual(withSpace.status, 400);
+
+        const first = 'uji-kunci-sistem-pertama-0123456789';
+        const created = await session.api(PORT, '/admin/system-key', {
+            cookie: admin.cookie,
+            body: { value: first }
+        });
+        assert.strictEqual(created.status, 201);
+        assert.strictEqual(created.body.key.status, 'AKTIF');
+        assert.ok(created.body.key.masked.startsWith('uji-'));
+        assert.ok(!JSON.stringify(created.body).includes(first), 'nilai kunci tidak boleh dikirim balik');
+
+        const again = await session.api(PORT, '/admin/system-key', {
+            cookie: admin.cookie,
+            body: { value: first }
+        });
+        assert.strictEqual(again.status, 409, 'tambah dua kali harus ditolak');
+
+        const read = await session.api(PORT, '/admin/system-key', { cookie: admin.cookie });
+        assert.ok(!JSON.stringify(read.body).includes(first));
+        assert.strictEqual(read.body.key.value, undefined);
+        assert.strictEqual(read.body.key.status, 'AKTIF');
+
+        const match = await session.api(PORT, '/admin/system-key/verify', {
+            cookie: admin.cookie,
+            body: { value: first }
+        });
+        assert.strictEqual(match.body.match, true);
+        const wrong = await session.api(PORT, '/admin/system-key/verify', {
+            cookie: admin.cookie,
+            body: { value: 'bukan-kunci-yang-benar-0123456789' }
+        });
+        assert.strictEqual(wrong.body.match, false);
+
+        const second = 'uji-kunci-sistem-kedua-9876543210';
+        const changed = await session.api(PORT, '/admin/system-key', {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { value: second }
+        });
+        assert.strictEqual(changed.status, 200);
+        assert.strictEqual(changed.body.key.status, 'AKTIF');
+        assert.ok(changed.body.key.masked.endsWith('3210'));
+
+        const oldMatch = await session.api(PORT, '/admin/system-key/verify', {
+            cookie: admin.cookie,
+            body: { value: first }
+        });
+        assert.strictEqual(oldMatch.body.match, false, 'kunci lama tidak boleh berlaku lagi');
+        const newMatch = await session.api(PORT, '/admin/system-key/verify', {
+            cookie: admin.cookie,
+            body: { value: second }
+        });
+        assert.strictEqual(newMatch.body.match, true);
+
+        const logs = await session.api(PORT, '/admin/logs?limit=200', { cookie: admin.cookie });
+        const actions = logs.body.logs.map((item) => item.action);
+        assert.ok(actions.includes('TAMBAH_API_KEY_SISTEM'));
+        assert.ok(actions.includes('UBAH_API_KEY_SISTEM'));
+        assert.ok(!JSON.stringify(logs.body).includes(first), 'nilai kunci tidak boleh masuk log');
+        assert.ok(!JSON.stringify(logs.body).includes(second), 'nilai kunci tidak boleh masuk log');
+
+        const removed = await session.api(PORT, '/admin/system-key', {
+            cookie: admin.cookie,
+            method: 'DELETE'
+        });
+        assert.strictEqual(removed.status, 200);
+        const afterDelete = await session.api(PORT, '/admin/system-key', { cookie: admin.cookie });
+        assert.strictEqual(afterDelete.body.key.status, 'BELUM_ADA');
+        const logsAfter = await session.api(PORT, '/admin/logs?limit=200', { cookie: admin.cookie });
+        assert.ok(logsAfter.body.logs.map((item) => item.action).includes('HAPUS_API_KEY_SISTEM'));
+    });
+
+    await test('pengguna biasa ditolak di rute kunci API sistem dan pengelolaan pengguna', async () => {
+        const attempts = [
+            ['/admin/system-key', 'GET'],
+            ['/admin/system-key', 'POST'],
+            ['/admin/system-key', 'PATCH'],
+            ['/admin/system-key', 'DELETE'],
+            [`/admin/users/${user.body ? user.body.user.id : 'x'}`, 'PATCH']
+        ];
+        for (const [route, method] of attempts) {
+            const result = await session.api(PORT, route, {
+                cookie: user.cookie,
+                method,
+                body: method === 'GET' || method === 'DELETE' ? undefined : { value: 'kunci-palsu-0123456789', active: false }
+            });
+            assert.strictEqual(result.status, 403, `${method} ${route} harus 403 untuk non-admin`);
+        }
+    });
+
+    await test('admin bisa membuka detail pengguna sesuai ID yang dipilih', async () => {
+        const list = await session.api(PORT, '/admin/users?q=paneluser', { cookie: admin.cookie });
+        const target = list.body.users[0];
+        assert.ok(target.createdAt, 'tanggal pendaftaran harus ada');
+        assert.strictEqual(target.active, true);
+        const detail = await session.api(PORT, `/admin/users/${target.id}`, { cookie: admin.cookie });
+        assert.strictEqual(detail.status, 200);
+        assert.strictEqual(detail.body.user.email, 'paneluser@gmail.com');
+        assert.strictEqual(detail.body.subscription.state, 'AKTIF');
+        assert.ok(Array.isArray(detail.body.transactions));
+        assert.ok(detail.body.transactions.length >= 1);
+
+        const missing = await session.api(PORT, '/admin/users/tidak-ada', { cookie: admin.cookie });
+        assert.strictEqual(missing.status, 404);
+    });
+
+    await test('admin bisa menonaktifkan lalu mengaktifkan kembali akun pengguna', async () => {
+        const list = await session.api(PORT, '/admin/users?q=paneluser', { cookie: admin.cookie });
+        const target = list.body.users[0];
+
+        const off = await session.api(PORT, `/admin/users/${target.id}`, {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { active: false }
+        });
+        assert.strictEqual(off.status, 200);
+        assert.strictEqual(off.body.user.active, false);
+
+        const blocked = await session.api(PORT, '/auth/me', { cookie: user.cookie });
+        assert.strictEqual(blocked.status, 403);
+        assert.strictEqual(blocked.body.code, 'ACCOUNT_DISABLED');
+
+        const relogin = await session.api(PORT, '/auth/google', {
+            body: { idToken: session.makeIdToken(privateKey, { sub: target.id, email: target.email, name: target.name }) }
+        });
+        assert.strictEqual(relogin.status, 403, 'akun nonaktif tidak boleh bisa login');
+
+        const on = await session.api(PORT, `/admin/users/${target.id}`, {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { active: true }
+        });
+        assert.strictEqual(on.status, 200);
+        assert.strictEqual(on.body.user.active, true);
+        const me = await session.api(PORT, '/auth/me', { cookie: user.cookie });
+        assert.strictEqual(me.status, 200);
+
+        const logs = await session.api(PORT, '/admin/logs?limit=200', { cookie: admin.cookie });
+        const actions = logs.body.logs.map((item) => item.action);
+        assert.ok(actions.includes('NONAKTIFKAN_PENGGUNA'));
+        assert.ok(actions.includes('AKTIFKAN_PENGGUNA'));
+    });
+
+    await test('akun administrator tidak bisa dinonaktifkan lewat pengelolaan pengguna', async () => {
+        const list = await session.api(PORT, '/admin/users', { cookie: admin.cookie });
+        const adminRow = list.body.users.find((item) => item.email === session.ADMIN.email);
+        const result = await session.api(PORT, `/admin/users/${adminRow.id}`, {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { active: false }
+        });
+        assert.strictEqual(result.status, 409);
+        assert.strictEqual(result.body.code, 'ADMIN_PROTECTED');
+    });
+
+    await test('admin bisa menetapkan paket ke pengguna dan masa aktifnya terhitung', async () => {
+        const fresh = await session.login(PORT, privateKey, {
+            id: 'google-panel-hadiah',
+            email: 'panelhadiah@gmail.com',
+            name: 'Panel Hadiah'
+        });
+        const before = await session.api(PORT, '/auth/me', { cookie: fresh.cookie });
+        assert.strictEqual(before.body.subscription.active, false);
+
+        const granted = await session.api(PORT, `/admin/users/${before.body.user.id}/package`, {
+            cookie: admin.cookie,
+            body: { packageId: 'PKG-P15' }
+        });
+        assert.strictEqual(granted.status, 201);
+        assert.strictEqual(granted.body.subscription.state, 'AKTIF');
+        assert.strictEqual(granted.body.transaction.status, 'BERHASIL');
+        assert.strictEqual(granted.body.transaction.method, 'ADMIN');
+
+        const after = await session.api(PORT, '/auth/me', { cookie: fresh.cookie });
+        assert.strictEqual(after.body.subscription.active, true);
+        assert.strictEqual(after.body.subscription.package.days, 15);
+
+        const logs = await session.api(PORT, '/admin/logs?limit=200', { cookie: admin.cookie });
+        assert.ok(logs.body.logs.map((item) => item.action).includes('UBAH_PAKET_PENGGUNA'));
+
+        const unknown = await session.api(PORT, `/admin/users/${before.body.user.id}/package`, {
+            cookie: admin.cookie,
+            body: { packageId: 'PKG-TIDAK-ADA' }
+        });
+        assert.strictEqual(unknown.status, 404);
+    });
+
+    await test('edit paket menyimpan nama, durasi, dan harga baru', async () => {
+        const before = await session.api(PORT, '/admin/packages', { cookie: admin.cookie });
+        const target = before.body.packages.find((item) => item.id === 'PKG-P7');
+        const updated = await session.api(PORT, '/admin/packages/PKG-P7', {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { name: 'PAKET 1 - 7 HARI', days: 7, price: 27500 }
+        });
+        assert.strictEqual(updated.status, 200);
+        assert.strictEqual(updated.body.package.price, 27500);
+
+        const reload = await session.api(PORT, '/admin/packages', { cookie: admin.cookie });
+        const saved = reload.body.packages.find((item) => item.id === 'PKG-P7');
+        assert.strictEqual(saved.name, 'PAKET 1 - 7 HARI');
+        assert.strictEqual(saved.days, 7);
+        assert.strictEqual(saved.price, 27500);
+
+        const publicList = await session.api(PORT, '/packages');
+        assert.strictEqual(publicList.body.packages.find((item) => item.id === 'PKG-P7').price, 27500);
+
+        const badDays = await session.api(PORT, '/admin/packages/PKG-P7', {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { days: 0 }
+        });
+        assert.strictEqual(badDays.status, 400);
+        const badPrice = await session.api(PORT, '/admin/packages/PKG-P7', {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { price: -5 }
+        });
+        assert.strictEqual(badPrice.status, 400);
+
+        const unchanged = await session.api(PORT, '/admin/packages', { cookie: admin.cookie });
+        const stillSaved = unchanged.body.packages.find((item) => item.id === 'PKG-P7');
+        assert.strictEqual(stillSaved.price, 27500, 'nilai lama harus tetap utuh saat validasi gagal');
+
+        await session.api(PORT, '/admin/packages/PKG-P7', {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { name: target.name, days: target.days, price: target.price }
+        });
+    });
+
+    await test('paket OFF tidak bisa dibeli, tetapi langganan lama tetap berjalan', async () => {
+        const pembeli = await session.login(PORT, privateKey, {
+            id: 'google-panel-off',
+            email: 'paneloff@gmail.com',
+            name: 'Panel Off'
+        });
+        const purchase = await session.api(PORT, '/transactions', {
+            cookie: pembeli.cookie,
+            body: { packageId: 'PKG-P7' }
+        });
+        assert.strictEqual(purchase.status, 201);
+        await session.api(PORT, `/admin/transactions/${purchase.body.transaction.id}/confirm`, {
+            cookie: admin.cookie,
+            body: {}
+        });
+        const activeBefore = await session.api(PORT, '/auth/me', { cookie: pembeli.cookie });
+        assert.strictEqual(activeBefore.body.subscription.active, true);
+        const endsBefore = activeBefore.body.subscription.endsAt;
+
+        const off = await session.api(PORT, '/admin/packages/PKG-P7', {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { active: false }
+        });
+        assert.strictEqual(off.status, 200);
+        assert.strictEqual(off.body.package.active, false);
+
+        const publicList = await session.api(PORT, '/packages');
+        assert.ok(!publicList.body.packages.some((item) => item.id === 'PKG-P7'), 'paket OFF tidak boleh tampil');
+
+        const blocked = await session.api(PORT, '/transactions', {
+            cookie: pembeli.cookie,
+            body: { packageId: 'PKG-P7' }
+        });
+        assert.strictEqual(blocked.status, 409);
+        assert.strictEqual(blocked.body.code, 'PACKAGE_INACTIVE');
+
+        const stillActive = await session.api(PORT, '/auth/me', { cookie: pembeli.cookie });
+        assert.strictEqual(stillActive.body.subscription.active, true, 'langganan lama tidak boleh hilang');
+        assert.strictEqual(stillActive.body.subscription.endsAt, endsBefore);
+
+        const on = await session.api(PORT, '/admin/packages/PKG-P7', {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { active: true }
+        });
+        assert.strictEqual(on.status, 200);
+        const back = await session.api(PORT, '/packages');
+        assert.ok(back.body.packages.some((item) => item.id === 'PKG-P7'), 'paket ON harus tampil lagi');
+    });
+
+    await test('perubahan tetap tersimpan setelah data dibaca ulang dari berkas', async () => {
+        const db = require('../lib/db');
+        const stored = db.getPackage('PKG-P30');
+        assert.ok(stored, 'paket 30 hari harus ada di database');
+        assert.strictEqual(stored.days, 30);
+        const users = db.listUsers();
+        const pembeli = users.find((item) => item.email === 'paneloff@gmail.com');
+        assert.strictEqual(pembeli.active, true);
+        assert.ok(db.readSystemKey() === null, 'kunci sistem sudah dihapus pada uji sebelumnya');
+    });
+
     console.log(`\n${passed} lulus, ${failed} gagal`);
     if (failed > 0) {
         process.exitCode = 1;

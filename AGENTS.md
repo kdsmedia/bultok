@@ -21,7 +21,7 @@ Butuh Node >= 20. `node --check server.js` untuk cek sintaks cepat.
 - `public/index.html` — seluruh UI overlay (CSS + JS inline): status, jumlah penonton, foto melayang (maksimal 12 sekaligus), foto besar berpigura, pengaturan.
 - `public/welcome.js` — panel sambutan + mesin suara TTS di sisi overlay (SpeechSynthesis, antrean, volume/kecepatan/nada).
 - `lib/config.js` — konfigurasi akun: direktori data, project Firebase, email admin, nama cookie sesi, zona waktu, seed paket.
-- `lib/store.js` + `lib/db.js` — penyimpanan JSON per koleksi (users, sessions, packages, transactions, api-keys, admin-logs, counters) dengan tulis atomik.
+- `lib/store.js` + `lib/db.js` — penyimpanan JSON per koleksi (users, sessions, packages, transactions, api-keys, admin-logs, settings, counters) dengan tulis atomik.
 - `lib/auth.js` — verifikasi ID token Google/Firebase di server, sesi, kunci koneksi, middleware `requireAuth`/`requireAdmin`/`requireActiveSubscription`.
 - `lib/subscription.js` — status paket, aturan aktivasi, kedaluwarsa transaksi.
 - `lib/payments/qris-payload.js` — payload QRIS EMVCo: CRC-16, baca tag, sisipkan nominal.
@@ -58,7 +58,7 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 
 `public/dashboard.html` adalah halaman utama pengguna: bilah status langganan (sisa masa aktif, mulai, berakhir, plus bilah progres), daftar paket berupa minicard sebaris tiga (medali 🥇🥈🥉, durasi, harga, tombol Pilih), blok game interaktif berisi enam minicard sebaris tiga dengan tinggi baris tetap 88px (daftarnya ada di konstanta `GAMES` di dalam halaman). Kartu pertama adalah thumbnail Bubble (`public/games/bubble-256.png` + `.webp`) yang memenuhi seluruh kartu tanpa teks dan menautkan ke aplikasi BULTOK di `/index.html`; kartu itu diredupkan dan tidak bisa diklik bila paket belum aktif, karena gerbang `BULTOK_GATE` di `index.html` menutup aplikasi untuk akun tanpa paket. Lima kartu lain masih beremoji dan hanya menampilkan pesan "segera hadir", kartu pembayaran QRIS, kunci koneksi OBS, lalu riwayat pembelian selebar halaman. Di layar sempit kolom bertumpuk, angka status menjadi baris label-nilai, dan riwayat berubah menjadi baris dua tingkat dengan lencana status pendek — semuanya lewat CSS, tanpa duplikasi markup.
 
-Halaman admin sengaja tidak ditautkan dari dashboard maupun halaman lain: alamatnya diketahui administrator sendiri, dan setiap rute `/api/admin/*` tetap menolak akun non-admin.
+Tautan Admin Panel hanya muncul di dashboard untuk akun administrator, dan `/admin.html` sendiri dijaga di server: tamu dialihkan ke `/login.html`, akun non-admin ke `/dashboard.html`. Setiap rute `/api/admin/*` tetap menolak akun non-admin dan akun yang dinonaktifkan.
 
 Zoom dimatikan di halaman akun (`SID.lockZoom()` menahan Ctrl+roda, Ctrl +/−/0, dan gesture Safari; `touch-action: pan-x pan-y` di `ui.css` menahan pinch dan double-tap). Kalau suatu saat zoom perlu dibuka lagi, hapus pemanggilan `SID.lockZoom()` di halaman terkait.
 
@@ -118,7 +118,13 @@ Webhook `POST /api/payments/webhook` menolak semua callback bila rahasia webhook
 
 ### Admin Panel
 
-`public/admin.html` (hanya untuk akun administrator pada `ADMIN_EMAILS`) berisi lima blok: manajemen pembelian & transaksi (filter status, pencarian ID/nama/email, detail, konfirmasi, tolak), daftar pengguna, daftar paket, pengelolaan API key, dan log aktivitas. Semua rute `/api/admin/*` memakai `requireAdmin`; percobaan akses non-admin dicatat sebagai `AKSES_ADMIN_DITOLAK`. Setiap konfirmasi, penolakan, perubahan paket, dan pengelolaan kunci masuk `data/admin-logs.json`.
+`public/admin.html` (hanya untuk akun administrator pada `ADMIN_EMAILS`, default `appsidhanie@gmail.com`) berisi lima blok: manajemen pembelian & transaksi, daftar pengguna, daftar paket, pengelolaan API key, dan log aktivitas. Login dengan email admin langsung diarahkan ke panel ini (`public/login.html` memakai `landingFor`), sedangkan pengguna biasa ke dashboard.
+
+- **Kunci API sistem.** Satu kunci untuk layanan eksternal, dikelola di blok Pengelolaan API key: `POST/PATCH/DELETE /api/admin/system-key` dengan validasi 16–200 karakter tanpa spasi. Nilainya disimpan di `data/settings.json` (folder `data/` di-ignore git) dan **tidak pernah** dikirim balik ke browser atau ditulis ke log — respons hanya berisi `masked` (prefiks + sufiks) dan status hasil pemeriksaan nyata: `BELUM_ADA`, `TERSIMPAN`, `AKTIF`, `TIDAK_VALID`, `TERJADI_KESALAHAN`.
+- **Daftar pengguna.** Kolom nama, email, ID, tanggal daftar, status akun, paket, masa aktif, plus tombol KELOLA PENGGUNA. `GET /api/admin/users/:id` mengembalikan detail + riwayat transaksi; `PATCH /api/admin/users/:id` mengaktifkan/menonaktifkan akun (akun admin dilindungi, `409 ADMIN_PROTECTED`); `POST /api/admin/users/:id/package` menetapkan paket lewat transaksi `BERHASIL` bermetode `ADMIN` supaya masa aktif tetap dihitung `activationWindow`. Akun nonaktif ditolak di `/api/auth/google`, `/api/auth/me`, dan semua rute yang butuh login (`403 ACCOUNT_DISABLED`).
+- **Daftar paket.** Tiap paket tampil sebagai kartu dengan nama, durasi, harga, status ON/NONAKTIF, tombol EDIT (modal nama/durasi/harga + SIMPAN/BATAL, validasi di klien dan server) dan tombol ON/OFF. Menonaktifkan paket hanya menutup penjualan baru (`POST /api/transactions` menjawab `409 PACKAGE_INACTIVE`) dan tidak menyentuh `subscription` pengguna yang sudah aktif.
+
+Semua rute `/api/admin/*` memakai `requireAdmin`; percobaan akses non-admin dicatat sebagai `AKSES_ADMIN_DITOLAK`. Setiap konfirmasi, penolakan, perubahan paket, aktivasi/nonaktivasi akun, penetapan paket pengguna, dan pengelolaan kunci masuk `data/admin-logs.json` (nilai kunci tidak pernah dicatat).
 
 ### Langkah di luar kode (wajib sekali)
 
@@ -235,7 +241,7 @@ Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol 
 - `scripts/test-auth.js` menguji login Google (tanda tangan, audiens, kedaluwarsa, identitas dari token), sesi, kunci koneksi, logout, dan penjagaan admin. Token dibuat dengan kunci RSA lokal lewat `scripts/helpers/session.js` (jalur verifikasi yang sama dengan produksi).
 - `scripts/test-payments.js` menguji harga tiga paket, penolakan fitur tanpa paket, ID transaksi unik, harga dari database, transaksi masuk admin panel, konfirmasi/penolakan, aktivasi dari waktu konfirmasi, antrean paket, kedaluwarsa otomatis, webhook bertanda tangan, dan log.
 - `scripts/test-qris.js` menguji CRC payload merchant asli, penyisipan nominal, urutan tag, penolakan payload yang diubah, serta endpoint gambar QR (pemilik vs orang lain).
-- `scripts/test-admin.js` menguji ringkasan admin, daftar pengguna, kelola paket, filter/pencarian transaksi, detail transaksi, kelola API key, dan log.
+- `scripts/test-admin.js` menguji ringkasan admin, gerbang `/admin.html` (tamu, pengguna biasa, admin), daftar & detail pengguna, aktif/nonaktif akun (termasuk akun admin yang dilindungi dan penolakan login), penetapan paket oleh admin, kelola paket (edit nama/durasi/harga, ON/OFF, langganan lama tetap berjalan), kunci API sistem (tambah/ubah/hapus, nilai tidak pernah dikirim balik atau masuk log), filter/pencarian transaksi, dan log.
 - `scripts/test-gift.js` menjalankan `server.js` sungguhan di port 45871 dengan konektor TikTok palsu (`require.cache`), lalu memeriksa pesan `big-photo`, `giftTier`, dan timer cadangan hadiah.
 - Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).
 

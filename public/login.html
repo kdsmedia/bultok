@@ -142,10 +142,15 @@
     const button = document.getElementById('googleLogin');
     const hint = document.getElementById('loginHint');
 
-    // Kalau sesi masih berlaku, langsung ke halaman paket.
+    // Administrator langsung masuk ke panel admin, pengguna biasa ke dashboard.
+    function landingFor(session) {
+        return session && session.user && session.user.admin ? '/admin.html' : '/dashboard.html';
+    }
+
+    // Kalau sesi masih berlaku, langsung ke halaman tujuannya.
     SID.me().then((session) => {
         if (session) {
-            window.location.replace('/dashboard.html');
+            window.location.replace(landingFor(session));
         }
     }).catch(() => {});
 
@@ -171,8 +176,8 @@
 
             const credential = await signInWithPopup(auth, provider);
             const idToken = await credential.user.getIdToken();
-            await SID.api('/auth/google', { body: { idToken } });
-            window.location.replace('/dashboard.html');
+            const session = await SID.api('/auth/google', { body: { idToken } });
+            window.location.replace(landingFor(session));
         } catch (err) {
             const code = err && err.code ? err.code : '';
             if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user') {

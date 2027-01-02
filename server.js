@@ -9,6 +9,7 @@ const { userInfo } = require('./lib/user-info');
 const sidAuth = require('./lib/auth');
 const sidDb = require('./lib/db');
 const sidSubscription = require('./lib/subscription');
+const sidConfig = require('./lib/config');
 const { router: sidApi } = require('./lib/api');
 
 const app = express();
@@ -458,6 +459,21 @@ async function connectToLive(ws, username) {
 // yang sudah terpasang tidak berakhir 404.
 app.get(['/paket.html', '/paket'], (req, res) => {
     res.redirect(301, '/dashboard.html');
+});
+
+// Halaman admin hanya untuk akun administrator yang masih aktif. Pemeriksaan
+// ganda: di sini dan di setiap rute /api/admin/*.
+app.get('/admin.html', (req, res, next) => {
+    const resolved = sidAuth.resolveCredential(req);
+    if (!resolved) {
+        res.redirect(302, '/login.html');
+        return;
+    }
+    if (!sidDb.isUserActive(resolved.user) || !sidConfig.isAdminEmail(resolved.user.email)) {
+        res.redirect(302, '/dashboard.html');
+        return;
+    }
+    next();
 });
 
 app.get('/health', (req, res) => {

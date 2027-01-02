@@ -197,7 +197,10 @@ async function main() {
         assert.ok(html.includes('/app/client.js'), 'aset bersama harus dimuat');
         assert.ok(html.includes('user-scalable=no'), 'zoom halaman harus dikunci');
         assert.ok(html.includes('SID.lockZoom()'), 'pengunci zoom harus dipanggil');
-        assert.ok(!html.includes('/admin.html'), 'dashboard tidak boleh menautkan halaman admin');
+        // Tautan admin hanya dirender untuk administrator, bukan untuk semua pengguna.
+        assert.strictEqual((html.match(/href="\/admin\.html"/g) || []).length, 1, 'tautan admin muncul sekali');
+        assert.ok(html.includes('user.admin ? \'<a class="sid-btn ghost sm" href="/admin.html">Admin Panel</a>\' : \'\''),
+            'tautan admin harus berada di dalam kondisi user.admin');
         assert.ok(html.includes('id="games"'), 'blok game interaktif harus tersedia di dashboard');
         assert.strictEqual((html.match(/icon: '/g) || []).length, 5, 'lima minicard game beremoji harus terdaftar');
         assert.ok(html.includes('/games/bubble-256.png'), 'kartu Bubble memakai thumbnail');
