@@ -83,6 +83,32 @@ function wsMessages(key, username = 'ceps.art') {
     });
 }
 
+// Menyambung lalu mengirim satu pesan saja, tanpa pesan connect lebih dulu.
+function wsSendOnly(payload) {
+    return new Promise((resolve, reject) => {
+        const client = new WebSocket(`ws://127.0.0.1:${PORT}`);
+        const messages = [];
+        const timer = setTimeout(() => {
+            client.close();
+            resolve(messages);
+        }, 1200);
+        client.on('open', () => {
+            client.send(JSON.stringify(payload));
+        });
+        client.on('message', (raw) => {
+            try {
+                messages.push(JSON.parse(raw.toString()));
+            } catch (err) {
+                // abaikan
+            }
+        });
+        client.on('error', (err) => {
+            clearTimeout(timer);
+            reject(err);
+        });
+    });
+}
+
 const ADMIN = session.ADMIN;
 
 async function main() {
@@ -247,6 +273,22 @@ async function main() {
         assert.ok(messages.some((item) => item.type === 'status' && item.state === 'connected'),
             'connect harus diteruskan setelah paket aktif');
         assert.ok(!messages.some((item) => item.type === 'access-denied'));
+    });
+
+    await test('kunci OBS diterima pada pesan sambutan walau belum connect', async () => {
+        const key = await session.api(PORT, '/keys', { cookie: buyer.cookie, body: { name: 'OBS sambutan' } });
+        const denganKunci = await wsSendOnly({ type: 'welcome-preview', key: key.body.key, text: 'halo' });
+        assert.ok(!denganKunci.some((item) => item.type === 'access-denied'),
+            'kunci di pesan sambutan harus diterima server');
+        const tanpaKunci = await wsSendOnly({ type: 'welcome-preview', text: 'halo' });
+        assert.strictEqual(tanpaKunci.find((item) => item.type === 'access-denied').code, 'AUTH_REQUIRED');
+    });
+
+    await test('overlay mengirim kunci OBS di semua pesan dan ikut di pemeriksaan akses', async () => {
+        const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'index.html'), 'utf8');
+        assert.ok(html.includes('/api/auth/me?key='), 'pemeriksaan berkala harus membawa kunci OBS');
+        assert.ok(!html.includes("payload.type === 'connect' && connectionKey()"),
+            'kunci tidak boleh hanya dikirim untuk pesan connect');
     });
 
     await test('pembelian saat masih aktif masuk antrean setelah paket lama', async () => {

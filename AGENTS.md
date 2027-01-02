@@ -95,11 +95,12 @@ Alur wajib: buka `/` -> login Google -> cek paket -> pilih paket -> bayar QRIS -
 
 - Pesan WebSocket `connect`, `welcome-set`, `welcome-preview`, `welcome-test-voice`, dan `welcome-reset` hanya dijalankan bila kredensial sah **dan** paket aktif. Bila tidak, server mengirim `{type:'access-denied', code:'AUTH_REQUIRED'|'SUBSCRIPTION_REQUIRED', subscription}` dan tidak menyambung ke TikTok.
 - Overlay menampilkan gerbang `#accessGate` (z-index 9000) dan memeriksa ulang `/api/auth/me` tiap 60 detik, jadi paket yang kedaluwarsa langsung mengunci overlay.
+- Kunci OBS ikut dikirim di **semua** pesan WebSocket (bukan hanya `connect`) dan ikut di pemeriksaan berkala `/api/auth/me?key=...`. Tanpa itu, `welcome-set`/`welcome-preview` sebelum `connect` ditolak `AUTH_REQUIRED` dan gerbang overlay terkunci padahal paket aktif.
 - Status tidak pernah disimpan sebagai kolom "aktif" yang bisa diubah klien: `lib/subscription.js` menghitungnya dari transaksi berstatus `BERHASIL` pada waktu server.
 
 ### OBS tanpa login Google
 
-OBS Browser Source tidak bisa membuka popup Google. Pengguna membuat **kunci koneksi** di `/dashboard.html` (atau admin membuatnya di panel), lalu memasang overlay dengan `/?key=blt_...`; halaman menyimpan kunci itu di `localStorage['bultok:key']` dan mengirimnya di pesan `connect`. Kunci disimpan sebagai hash SHA-256 (hanya prefiks yang ditampilkan) dan bisa dicabut kapan saja.
+OBS Browser Source tidak bisa membuka popup Google. Pengguna membuat **kunci koneksi** di `/dashboard.html` (atau admin membuatnya di panel), lalu memasang overlay dengan `/?key=blt_...`; halaman menyimpan kunci itu di `localStorage['bultok:key']` dan mengirimnya di setiap pesan WebSocket. Kunci disimpan sebagai hash SHA-256 (hanya prefiks yang ditampilkan) dan bisa dicabut kapan saja.
 
 ### Paket dan pembelian
 

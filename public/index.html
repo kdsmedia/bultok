@@ -2264,11 +2264,13 @@
             }
         }
 
+        // Server memeriksa paket pada connect DAN pesan sambutan (welcome-set,
+        // welcome-preview, welcome-reset). Kunci ikut di semua pesan supaya
+        // overlay OBS tidak ditolak AUTH_REQUIRED sebelum connect.
         function sendMessage(payload) {
             if (ws && ws.readyState === WebSocket.OPEN) {
-                const body = payload && payload.type === 'connect' && connectionKey()
-                    ? { ...payload, key: connectionKey() }
-                    : payload;
+                const key = connectionKey();
+                const body = key ? { ...payload, key } : payload;
                 ws.send(JSON.stringify(body));
             }
         }
@@ -3391,6 +3393,12 @@
                     action: 'PILIH PAKET',
                     href: '/dashboard.html'
                 },
+                KEY_INVALID: {
+                    badge: 'Kunci tidak dikenali',
+                    message: 'Kunci koneksi di alamat overlay sudah tidak berlaku. Ambil kunci baru di dashboard.',
+                    action: 'BUKA DASHBOARD',
+                    href: '/dashboard.html'
+                },
                 MENUNGGU_KONFIRMASI: {
                     badge: 'Menunggu konfirmasi admin',
                     message: 'Pembayaran Anda sedang diperiksa administrator. Paket aktif setelah dikonfirmasi.',
@@ -3431,6 +3439,12 @@
                     show(subscription.state);
                     return;
                 }
+                // Overlay OBS tidak bisa login Google: kunci yang ditolak berarti
+                // kunci dicabut atau keliru, bukan pengguna belum login.
+                if (code === 'AUTH_REQUIRED' && storedKey()) {
+                    show('KEY_INVALID');
+                    return;
+                }
                 show(code);
             }
 
@@ -3451,17 +3465,31 @@
                 // localStorage bisa diblokir di dalam OBS; abaikan
             }
 
+            // OBS tidak punya cookie Google: kredensialnya kunci koneksi yang
+            // tersimpan di localStorage, jadi pemeriksaan berkala harus ikut
+            // membawa kunci itu. Tanpa ini overlay OBS terkunci "Belum login".
+            function storedKey() {
+                try {
+                    return localStorage.getItem('bultok:key') || '';
+                } catch (err) {
+                    return '';
+                }
+            }
+
             async function check() {
                 let session = null;
+                const key = storedKey();
+                const url = key ? `/api/auth/me?key=${encodeURIComponent(key)}` : '/api/auth/me';
                 try {
-                    const response = await fetch('/api/auth/me', { credentials: 'same-origin' });
+                    const response = await fetch(url, { credentials: 'same-origin' });
                     session = response.ok ? await response.json() : null;
                 } catch (err) {
                     session = null;
                 }
 
                 if (!session) {
-                    show('AUTH_REQUIRED');
+                    // Kunci OBS yang dicabut/keliru: arahkan ke dashboard, bukan login.
+                    show(key ? 'KEY_INVALID' : 'AUTH_REQUIRED');
                     return;
                 }
                 if (!session.subscription || !session.subscription.active) {
