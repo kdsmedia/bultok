@@ -76,7 +76,7 @@
         .status-note b { color: var(--sid-text); }
 
         /* daftar paket: minicard sebaris tiga */
-        .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+        .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
         .plan-card {
             display: flex; flex-direction: column; align-items: center; gap: 3px;
             padding: 9px 7px; border-radius: 12px; text-align: center;
@@ -136,6 +136,14 @@
         @media (max-width: 560px) {
             .main { padding: 14px 12px; gap: 12px; }
             .topbar-in { padding: 8px 12px; }
+            /* tiga kartu tetap sebaris walau layar hanya 320px */
+            .plans, .games { gap: 6px; }
+            .plan-card, .game-card { padding: 8px 5px; }
+            .plan-card .pprice { font-size: 11px; }
+            .plan-card .pdays b { font-size: 14px; }
+            .plan-card .sid-btn { padding: 6px 4px; font-size: 11px; }
+            .game-card .gname { font-size: 10px; }
+
             /* statistik tetap satu baris; yang paling jarang dibaca disembunyikan */
             .status-main { min-width: 0; }
             .stats { gap: 2px 14px; }

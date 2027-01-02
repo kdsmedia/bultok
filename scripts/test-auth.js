@@ -200,6 +200,8 @@ async function main() {
         assert.ok(!html.includes('/admin.html'), 'dashboard tidak boleh menautkan halaman admin');
         assert.ok(html.includes('id="games"'), 'blok game interaktif harus tersedia di dashboard');
         assert.strictEqual((html.match(/icon: '/g) || []).length, 6, 'enam minicard game harus terdaftar');
+        assert.ok(/\.plans\s*\{[^}]*repeat\(3,/.test(html), 'kartu paket harus tiga kolom tetap');
+        assert.ok(/\.games\s*\{[^}]*repeat\(3,/.test(html), 'kartu game harus tiga kolom tetap');
 
         const legacy = await fetch(`http://127.0.0.1:${PORT}/paket.html`, { redirect: 'manual' });
         assert.strictEqual(legacy.status, 301);
