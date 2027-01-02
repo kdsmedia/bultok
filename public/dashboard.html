@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>BULTOK - Paket & Pembelian</title>
+    <title>BULTOK - Dashboard</title>
     <link rel="stylesheet" href="/app/ui.css">
     <link rel="icon" href="/icon/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="/icon/icon-32.png">
@@ -30,7 +30,7 @@
             <img class="sid-logo" src="/icon/icon-192.png" alt="BULTOK" width="46" height="46">
             <div>
                 <h1>BULTOK</h1>
-                <p>Paket berlangganan &amp; riwayat pembelian</p>
+                <p>Dashboard: paket, pembayaran, dan kunci OBS</p>
             </div>
         </div>
         <div class="who" id="who">
@@ -157,6 +157,7 @@
                 <div class="name">${SID.escapeHtml(user.name || 'Pengguna BULTOK')}</div>
                 <div class="email">${SID.escapeHtml(user.email)}</div>
             </div>
+            ${user.admin ? '<a class="sid-btn ghost sm" href="/admin.html">Admin Panel</a>' : ''}
             <button class="sid-btn ghost sm" id="logout" type="button">Keluar</button>`;
         $('logout').addEventListener('click', () => SID.logout());
     }

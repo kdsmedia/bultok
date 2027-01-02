@@ -451,6 +451,12 @@ async function connectToLive(ws, username) {
     }
 }
 
+// Alamat lama halaman dashboard tetap hidup supaya bookmark dan tautan OBS
+// yang sudah terpasang tidak berakhir 404.
+app.get(['/paket.html', '/paket'], (req, res) => {
+    res.redirect(301, '/dashboard.html');
+});
+
 app.get('/health', (req, res) => {
     res.json({
         status: 'ok',

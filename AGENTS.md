@@ -27,7 +27,7 @@ Butuh Node >= 20. `node --check server.js` untuk cek sintaks cepat.
 - `lib/payments/qris.js` — mode lokal (payload merchant) dan mode penyedia (endpoint HTTP).
 - `lib/api.js` — seluruh rute `/api/*` (auth, paket, transaksi, admin, webhook).
 - `public/login.html` — halaman awal + tombol LOGIN DENGAN GOOGLE (Firebase Auth).
-- `public/paket.html` — pilih paket, pembayaran QRIS, status langganan, riwayat, kunci OBS.
+- `public/dashboard.html` — dashboard utama pengguna: status langganan, pilih paket, pembayaran QRIS, kunci OBS, dan riwayat pembelian.
 - `public/admin.html` — Admin Panel (pengguna, paket, API key, pembelian/transaksi, log).
 - `public/app/` — aset bersama halaman akun (`ui.css`, `client.js`).
 - `public/icon/` — ikon aplikasi (1024/512/384/192/180/96/64/32 + `favicon.ico`), dibuat ulang `python3 scripts/make-icon.py`.
@@ -74,7 +74,7 @@ Alur wajib: buka `/` -> login Google -> cek paket -> pilih paket -> bayar QRIS -
 
 ### OBS tanpa login Google
 
-OBS Browser Source tidak bisa membuka popup Google. Pengguna membuat **kunci koneksi** di `/paket.html` (atau admin membuatnya di panel), lalu memasang overlay dengan `/?key=blt_...`; halaman menyimpan kunci itu di `localStorage['bultok:key']` dan mengirimnya di pesan `connect`. Kunci disimpan sebagai hash SHA-256 (hanya prefiks yang ditampilkan) dan bisa dicabut kapan saja.
+OBS Browser Source tidak bisa membuka popup Google. Pengguna membuat **kunci koneksi** di `/dashboard.html` (atau admin membuatnya di panel), lalu memasang overlay dengan `/?key=blt_...`; halaman menyimpan kunci itu di `localStorage['bultok:key']` dan mengirimnya di pesan `connect`. Kunci disimpan sebagai hash SHA-256 (hanya prefiks yang ditampilkan) dan bisa dicabut kapan saja.
 
 ### Paket dan pembelian
 

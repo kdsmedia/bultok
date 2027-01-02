@@ -181,6 +181,18 @@ async function main() {
         assert.strictEqual(allowed.status, 200);
     });
 
+    await test('dashboard pengguna tersedia dan alamat lama dialihkan', async () => {
+        const page = await fetch(`http://127.0.0.1:${PORT}/dashboard.html`);
+        assert.strictEqual(page.status, 200);
+        const html = await page.text();
+        assert.ok(html.includes('Dashboard'), 'halaman harus berjudul Dashboard');
+        assert.ok(html.includes('/app/client.js'), 'aset bersama harus dimuat');
+
+        const legacy = await fetch(`http://127.0.0.1:${PORT}/paket.html`, { redirect: 'manual' });
+        assert.strictEqual(legacy.status, 301);
+        assert.strictEqual(legacy.headers.get('location'), '/dashboard.html');
+    });
+
     console.log(`\n${passed} lulus, ${failed} gagal`);
     if (failed > 0) {
         process.exitCode = 1;

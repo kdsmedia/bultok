@@ -143,7 +143,7 @@
     // Kalau sesi masih berlaku, langsung ke halaman paket.
     SID.me().then((session) => {
         if (session) {
-            window.location.replace('/paket.html');
+            window.location.replace('/dashboard.html');
         }
     }).catch(() => {});
 
@@ -170,7 +170,7 @@
             const credential = await signInWithPopup(auth, provider);
             const idToken = await credential.user.getIdToken();
             await SID.api('/auth/google', { body: { idToken } });
-            window.location.replace('/paket.html');
+            window.location.replace('/dashboard.html');
         } catch (err) {
             const code = err && err.code ? err.code : '';
             if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user') {
