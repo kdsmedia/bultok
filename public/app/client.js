@@ -21,6 +21,11 @@ const SID = (() => {
             error.status = response.status;
             error.code = payload && payload.code;
             error.payload = payload;
+            // Sesi berakhir di tengah pemakaian (mis. panel admin terbuka lama):
+            // kembalikan pengguna ke halaman login, jangan hanya menampilkan pesan galat.
+            if (response.status === 401 && !path.startsWith('/auth/')) {
+                window.location.replace('/login.html');
+            }
             throw error;
         }
         return payload;

@@ -205,7 +205,9 @@
             .key-form .sid-field, .key-form .key-actions { flex: 1 1 100%; }
             .form-grid .form-action .sid-btn, .key-form .key-actions .sid-btn { width: 100%; }
             .key-form .key-actions .sid-btn { flex: 1 1 100%; }
-            .modal-actions { flex-direction: column-reverse; }
+            /* Di layar sempit tombol menumpuk tinggi, jadi jangan direkatkan ke bawah:
+               biarkan ikut alur supaya isi detail di atasnya tidak tertutup. */
+            .modal-actions { flex-direction: column-reverse; position: static; }
             .modal-actions .sid-btn { width: 100%; }
             .sid-modal { padding: 10px; }
             .sid-modal .sid-card { max-height: 92vh; padding: 18px; }
@@ -231,6 +233,7 @@
     <div id="denied" class="sid-alert bad" hidden></div>
 
     <div class="stats" id="stats"></div>
+    <div id="statAlert"></div>
 
     <div class="sid-tabs" id="tabs">
         <button class="sid-tab active" data-tab="transactions">Transaksi</button>
@@ -249,6 +252,7 @@
                     <option value="ALL">SEMUA TRANSAKSI</option>
                     <option value="MENUNGGU_PEMBAYARAN">MENUNGGU PEMBAYARAN</option>
                     <option value="MENUNGGU_KONFIRMASI">MENUNGGU KONFIRMASI</option>
+                    <option value="PEMBAYARAN_TERDETEKSI">PEMBAYARAN TERDETEKSI</option>
                     <option value="BERHASIL">BERHASIL</option>
                     <option value="DITOLAK">DITOLAK</option>
                     <option value="KEDALUWARSA">KEDALUWARSA</option>
@@ -301,8 +305,10 @@
                 <div class="sid-field"><label for="pkgName">Nama paket</label><input class="admin-input" id="pkgName" placeholder="PAKET 4 - 60 HARI"></div>
                 <div class="sid-field"><label for="pkgDays">Durasi (hari)</label><input class="admin-input" id="pkgDays" type="number" min="1" placeholder="60"></div>
                 <div class="sid-field"><label for="pkgPrice">Harga (Rp)</label><input class="admin-input" id="pkgPrice" type="number" min="0" placeholder="150000"></div>
+                <div class="sid-field"><label for="pkgSort">Urutan</label><input class="admin-input" id="pkgSort" type="number" min="1" placeholder="otomatis"></div>
                 <div class="form-action"><button class="sid-btn sm" id="pkgCreate" type="button">Tambah</button></div>
             </div>
+            <p class="user-count" id="pkgCount">Memuat jumlah paket...</p>
             <div class="pkg-grid" id="packageBody"><p class="sid-muted">Memuat paket...</p></div>
             <p class="sid-muted panel-note">
                 Menonaktifkan paket hanya menutup penjualan baru; masa aktif pengguna yang sudah membelinya tidak berubah.
@@ -328,6 +334,7 @@
                 <div class="key-actions">
                     <button class="sid-btn sm" id="sysKeyAdd" type="button">TAMBAH</button>
                     <button class="sid-btn sm" id="sysKeyEdit" type="button" hidden>UBAH</button>
+                    <button class="sid-btn ghost sm" id="sysKeyVerify" type="button" hidden>PERIKSA</button>
                     <button class="sid-btn danger sm" id="sysKeyDelete" type="button" hidden>HAPUS</button>
                 </div>
             </div>
@@ -386,6 +393,10 @@
             <label>Alasan penolakan</label>
             <textarea id="rejectReason" placeholder="Contoh: Nominal pembayaran tidak sesuai."></textarea>
         </div>
+        <div class="sid-field" id="confirmField" hidden>
+            <label for="confirmNote">Catatan konfirmasi (opsional)</label>
+            <textarea id="confirmNote" maxlength="300" placeholder="Contoh: Dana sudah masuk rekening merchant."></textarea>
+        </div>
         <div class="modal-actions">
             <button class="sid-btn ghost sm" id="trxClose" type="button">TUTUP</button>
             <button class="sid-btn danger sm" id="trxReject" type="button">TOLAK</button>
@@ -417,6 +428,7 @@
             <div class="sid-field"><label for="pkgEditName">Nama paket</label><input class="admin-input" id="pkgEditName"></div>
             <div class="sid-field"><label for="pkgEditDays">Durasi (hari)</label><input class="admin-input" id="pkgEditDays" type="number" min="1"></div>
             <div class="sid-field"><label for="pkgEditPrice">Harga (Rp)</label><input class="admin-input" id="pkgEditPrice" type="number" min="0"></div>
+            <div class="sid-field"><label for="pkgEditSort">Urutan</label><input class="admin-input" id="pkgEditSort" type="number" min="1"></div>
         </div>
         <div class="modal-actions">
             <button class="sid-btn ghost sm" id="pkgEditCancel" type="button">BATAL</button>
@@ -460,21 +472,31 @@
 
     async function loadOverview() {
         const data = await SID.api('/admin/overview');
+        const payments = data.payments || {};
+        const counts = data.statusCounts || {};
         $('stats').innerHTML = `
-            <div class="stat"><span>Pengguna</span><b>${data.users}</b></div>
+            <div class="stat">
+                <span>Pengguna</span><b>${data.users}</b>
+                <span class="stat-note">${data.packages} paket tersedia</span>
+            </div>
             <div class="stat">
                 <span>Transaksi</span><b>${data.transactions}</b>
-                <span class="stat-note">${data.pendingVerification} perlu konfirmasi</span>
+                <span class="stat-note">${data.pendingVerification} perlu konfirmasi &middot; ${counts.BERHASIL || 0} berhasil</span>
             </div>
             <div class="stat"><span>Pendapatan berhasil</span><b class="gold">${SID.rupiah(data.revenue)}</b></div>
-            <div class="stat"><span>QRIS</span><b class="text"><span class="sid-badge ${data.payments.configured ? 'ok' : 'warn'}">${data.payments.configured ? 'Tersambung' : 'Belum siap'}</span></b></div>
+            <div class="stat">
+                <span>QRIS</span><b class="text"><span class="sid-badge ${payments.configured ? 'ok' : 'warn'}">${payments.configured ? 'Tersambung' : 'Belum siap'}</span></b>
+                <span class="stat-note">${SID.escapeHtml(payments.provider || (payments.mode === 'local' ? 'QRIS merchant' : 'Penyedia QRIS'))}</span>
+            </div>
         `;
-        if (!data.payments.configured) {
-            const alert = document.createElement('div');
-            alert.className = 'sid-alert warn';
-            alert.textContent = data.payments.note;
-            $('stats').after(alert);
-        }
+        // Satu wadah tetap: sebelumnya peringatan ditambahkan berulang setiap ringkasan dimuat.
+        $('statAlert').innerHTML = payments.configured ? '' : `
+            <div class="sid-alert warn">
+                ${SID.escapeHtml(payments.note || 'QRIS belum siap dipakai.')}
+                ${payments.missingFields && payments.missingFields.length
+                    ? ` Kolom belum terisi: ${SID.escapeHtml(payments.missingFields.join(', '))}.`
+                    : ''}
+            </div>`;
     }
 
     async function loadTransactions() {
@@ -510,6 +532,7 @@
         currentTransaction = data.transaction;
         const item = data.transaction;
         const canDecide = !['BERHASIL', 'DITOLAK', 'DIBATALKAN', 'KEDALUWARSA'].includes(item.status);
+        const history = item.history || [];
         $('trxDetail').innerHTML = `
             <h3 class="detail-head">Identitas pengguna</h3>
             <div class="sid-row"><span>Nama</span><strong>${SID.escapeHtml(item.buyer.name || '-')}</strong></div>
@@ -527,6 +550,10 @@
             <div class="sid-row"><span>ID referensi pembayaran</span><strong>${SID.escapeHtml(item.payment && item.payment.referenceId || '-')}</strong></div>
             <div class="sid-row"><span>Status pembayaran</span><strong>${SID.badge(item.status)}</strong></div>
             <div class="sid-row"><span>Dibayar pada</span><strong>${item.payment && item.payment.paidAt ? SID.dateTime(item.payment.paidAt) : '-'}</strong></div>
+            <div class="sid-row"><span>Batas pembayaran</span><strong>${item.payment && item.payment.expiresAt ? SID.dateTime(item.payment.expiresAt) : '-'}</strong></div>
+            <div class="sid-row"><span>Periode langganan</span><strong>${item.subscription && item.subscription.startedAt
+                ? `${SID.dateTime(item.subscription.startedAt)} &rarr; ${SID.dateTime(item.subscription.endsAt)}`
+                : '-'}</strong></div>
             <h3 class="detail-head spaced">Bukti pembayaran</h3>
             <div class="sid-row"><span>Referensi penyedia</span><strong>${SID.escapeHtml(item.payment && item.payment.referenceId || '-')}</strong></div>
             <div class="sid-row"><span>Status penyedia</span><strong>${SID.escapeHtml(item.payment && item.payment.providerStatus || '-')}</strong></div>
@@ -536,10 +563,18 @@
             <div class="sid-row"><span>Admin</span><strong>${SID.escapeHtml(item.verification.adminEmail || '-')}</strong></div>
             <div class="sid-row"><span>Waktu pemeriksaan</span><strong>${item.verification.checkedAt ? SID.dateTime(item.verification.checkedAt) : '-'}</strong></div>
             <div class="sid-row"><span>Catatan</span><strong>${SID.escapeHtml(item.verification.note || '-')}</strong></div>
+            <h3 class="detail-head spaced">Riwayat status</h3>
+            ${history.length ? history.map((step) => `
+                <div class="sid-row">
+                    <span>${SID.dateTime(step.at)} &middot; ${SID.escapeHtml(step.by || '-')}</span>
+                    <strong>${SID.badge(step.status)}</strong>
+                </div>`).join('') : '<p class="sid-muted">Belum ada riwayat.</p>'}
         `;
         $('trxConfirm').disabled = !canDecide;
         $('trxReject').disabled = !canDecide;
         $('rejectField').hidden = true;
+        $('confirmField').hidden = !canDecide;
+        $('confirmNote').value = '';
         $('trxModal').hidden = false;
     }
 
@@ -578,7 +613,8 @@
             const sub = data.subscription;
             const history = data.transactions.length ? data.transactions.map((item) => `
                 <div class="sid-row">
-                    <span>${SID.escapeHtml(item.id)} &middot; ${SID.escapeHtml(item.packageName)}</span>
+                    <span>${SID.escapeHtml(item.id)} &middot; ${SID.escapeHtml(item.packageName)}
+                        &middot; ${SID.rupiah(item.amount)} &middot; ${dateOnly(item.createdAt)}</span>
                     <strong>${SID.badge(item.status)}</strong>
                 </div>`).join('') : '<p class="sid-muted">Belum ada transaksi.</p>';
             $('userDetail').innerHTML = `
@@ -591,6 +627,11 @@
                 <div class="sid-row"><span>Paket aktif</span><strong>${sub.active ? SID.escapeHtml(sub.package.name) : '-'}</strong></div>
                 <div class="sid-row"><span>Mulai berlangganan</span><strong>${sub.startedAt ? SID.dateTime(sub.startedAt) : '-'}</strong></div>
                 <div class="sid-row"><span>Berakhir</span><strong>${sub.endsAt ? SID.dateTime(sub.endsAt) : '-'}</strong></div>
+                <div class="sid-row"><span>Status langganan</span><strong>${SID.badge(sub.state)}</strong></div>
+                ${sub.queued ? `<div class="sid-row"><span>Antrean paket</span><strong>${SID.escapeHtml(sub.queued.packageName)}
+                    &middot; mulai ${SID.dateTime(sub.queued.subscription && sub.queued.subscription.startedAt)}</strong></div>` : ''}
+                ${sub.pending ? `<div class="sid-row"><span>Transaksi menunggu</span><strong>${SID.escapeHtml(sub.pending.id)}
+                    &middot; ${SID.badge(sub.pending.status)}</strong></div>` : ''}
                 <h3 class="detail-head spaced">Riwayat transaksi</h3>
                 ${history}`;
             $('userPackageSelect').innerHTML = ['<option value="">Pilih paket...</option>']
@@ -612,11 +653,13 @@
     async function loadPackages() {
         const data = await SID.api('/admin/packages');
         packages = data.packages;
+        $('pkgCount').textContent = `${data.packages.length} paket terdaftar, urut sesuai kolom Urutan`;
         $('packageBody').innerHTML = data.packages.length ? data.packages.map((item) => `
             <div class="pkg ${item.active ? '' : 'off'}">
                 <h4>${SID.escapeHtml(item.name)}</h4>
                 <div class="row"><span>Durasi</span><b>${item.days} hari</b></div>
                 <div class="row"><span>Harga</span><b>${SID.rupiah(item.price)}</b></div>
+                <div class="row"><span>Urutan</span><b>${item.sort ?? '-'}</b></div>
                 <div class="row"><span>Status</span><b>${item.active
                     ? '<span class="sid-badge ok">ON</span>'
                     : '<span class="sid-badge muted">NONAKTIF</span>'}</b></div>
@@ -664,6 +707,7 @@
         $('pkgEditName').value = item.name;
         $('pkgEditDays').value = item.days;
         $('pkgEditPrice').value = item.price;
+        $('pkgEditSort').value = item.sort ?? '';
         $('pkgModal').hidden = false;
     }
 
@@ -693,8 +737,10 @@
         $('sysKeyAdd').hidden = exists;
         $('sysKeyEdit').hidden = !exists;
         $('sysKeyDelete').hidden = !exists;
+        $('sysKeyVerify').hidden = !exists;
         $('sysKeyHint').textContent = exists
-            ? `Terakhir diubah ${SID.dateTime(key.updatedAt)} oleh ${key.updatedBy || 'administrator'}. Nilai kunci tidak bisa ditampilkan lagi.`
+            ? `Terakhir diubah ${SID.dateTime(key.updatedAt)} oleh ${key.updatedBy || 'administrator'}. `
+                + `${key.length || 0} karakter. Nilai kunci tidak bisa ditampilkan lagi.`
             : 'Minimal 16 karakter tanpa spasi. Nilai lama tidak bisa dilihat lagi setelah disimpan.';
     }
 
@@ -796,16 +842,19 @@
 
         $('pkgCreate').addEventListener('click', async () => {
             try {
-                await SID.api('/admin/packages', {
-                    body: {
-                        name: $('pkgName').value.trim(),
-                        days: Number($('pkgDays').value),
-                        price: Number($('pkgPrice').value)
-                    }
-                });
+                const body = {
+                    name: $('pkgName').value.trim(),
+                    days: Number($('pkgDays').value),
+                    price: Number($('pkgPrice').value)
+                };
+                if ($('pkgSort').value.trim() !== '') {
+                    body.sort = Number($('pkgSort').value);
+                }
+                await SID.api('/admin/packages', { body });
                 $('pkgName').value = '';
                 $('pkgDays').value = '';
                 $('pkgPrice').value = '';
+                $('pkgSort').value = '';
                 await loadPackages();
                 SID.toast('Paket ditambahkan.', 'ok');
             } catch (err) {
@@ -857,6 +906,20 @@
                 $('sysKeyInput').value = '';
                 await loadSystemKey();
                 SID.toast('API Key diperbarui.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        // Memeriksa kunci yang dipegang administrator tanpa menyimpannya ulang.
+        $('sysKeyVerify').addEventListener('click', async () => {
+            const value = readSystemKeyInput();
+            if (!value) return;
+            try {
+                const result = await SID.api('/admin/system-key/verify', { body: { value } });
+                SID.toast(result.match
+                    ? 'Cocok dengan kunci tersimpan.'
+                    : 'Tidak cocok dengan kunci tersimpan.', result.match ? 'ok' : 'bad');
             } catch (err) {
                 SID.toast(err.message, 'bad');
             }
@@ -960,10 +1023,19 @@
                 SID.toast('Harga harus berupa angka dan tidak negatif.', 'bad');
                 return;
             }
+            const patch = { name, days, price };
+            if ($('pkgEditSort').value.trim() !== '') {
+                const sort = Number($('pkgEditSort').value);
+                if (!Number.isFinite(sort) || sort < 1) {
+                    SID.toast('Urutan harus angka 1 atau lebih.', 'bad');
+                    return;
+                }
+                patch.sort = sort;
+            }
             try {
                 await SID.api(`/admin/packages/${encodeURIComponent(editingPackage)}`, {
                     method: 'PATCH',
-                    body: { name, days, price }
+                    body: patch
                 });
                 $('pkgModal').hidden = true;
                 editingPackage = null;
@@ -987,7 +1059,9 @@
                 return;
             }
             try {
-                await SID.api(`/admin/transactions/${currentTransaction.id}/confirm`, { body: {} });
+                await SID.api(`/admin/transactions/${currentTransaction.id}/confirm`, {
+                    body: { note: $('confirmNote').value.trim() }
+                });
                 $('trxModal').hidden = true;
                 await loadOverview();
                 await loadTransactions();

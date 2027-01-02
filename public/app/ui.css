@@ -179,3 +179,6 @@ table.sid-table tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
     .sid-card { padding: 16px; }
     .sid-package .days { font-size: 26px; }
 }
+
+/* Atribut hidden harus menang atas display milik komponen (.sid-btn mis. inline-flex). */
+[hidden] { display: none !important; }

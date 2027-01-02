@@ -39,6 +39,8 @@ Butuh Node >= 20. `node --check server.js` untuk cek sintaks cepat.
 
 Aturan Firebase ada di `firebase/firestore.rules` dan `firebase/database.rules.json`: keduanya menolak semua akses klien karena aplikasi ini tidak memakai database cloud — data tetap di berkas JSON pada `data/` dan hanya disentuh server. Firebase Storage sengaja tidak dipakai (fitur berbayar), jadi `storageBucket` juga tidak dikirim ke browser. Terapkan aturannya dengan `npm run rules:deploy` (membutuhkan `FIREBASE_TOKEN` atau `firebase login`); `npm run rules:check` hanya memvalidasi berkas secara lokal lewat `scripts/test-rules.js`, yang juga gagal bila ada halaman klien memuat SDK Firestore/Realtime Database/Storage.
 
+Panel admin wajib sinkron dengan API: setiap rute `/api/admin/*` harus dipakai panel dengan metode yang sama, dan panel harus membaca semua field yang dikirim server (rincian `statusCounts`, `packages`, `payments.mode/provider/missingFields`, `subscription.state/queued/pending`, `payment.expiresAt`, `subscription.startedAt/endsAt`, `history`, `packages.sort`, `key.length`). Penjaga otomatisnya `scripts/test-admin-sync.js` (`npm test`), yang juga gagal bila panel memakai status atau rute yang tidak ada di server. Transaksi berstatus `PEMBAYARAN_TERDETEKSI` tetap harus bisa difilter dari panel, dan konfirmasi mengirim `note` yang disimpan di `verification.note`.
+
 ## Protokol WebSocket
 
 Klien → server: `{type:'connect', username}`, `{type:'sound-ended', soundId}`, `{type:'welcome-get'}`, `{type:'welcome-set', settings}`, `{type:'welcome-preview'}`, `{type:'welcome-reset'}`, `{type:'welcome-reset-stats'}`, `{type:'welcome-test-voice', gender}`, `{type:'welcome-stop-voice'}`, `{type:'speak-ended', id, ok}`.

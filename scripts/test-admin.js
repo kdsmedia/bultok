@@ -598,6 +598,70 @@ async function main() {
         assert.ok(back.body.packages.some((item) => item.id === 'PKG-P7'), 'paket ON harus tampil lagi');
     });
 
+    await test('ringkasan menyertakan rincian status dan jumlah paket yang dipakai panel', async () => {
+        const overview = await session.api(PORT, '/admin/overview', { cookie: admin.cookie });
+        assert.strictEqual(overview.status, 200);
+        assert.ok(Number.isInteger(overview.body.packages), 'jumlah paket harus tersedia');
+        assert.ok(overview.body.statusCounts && typeof overview.body.statusCounts === 'object',
+            'rincian status transaksi harus tersedia');
+        assert.strictEqual(overview.body.statusCounts.BERHASIL >= 1, true, 'transaksi berhasil terhitung');
+        assert.ok(overview.body.payments.mode, 'mode QRIS harus bisa ditampilkan panel');
+        assert.ok(Array.isArray(overview.body.payments.missingFields), 'kolom QRIS yang belum terisi harus tersedia');
+    });
+
+    await test('konfirmasi pembayaran menyimpan catatan admin pada transaksi', async () => {
+        const pembeli = await session.login(PORT, privateKey, {
+            id: 'google-panel-catatan',
+            email: 'panelcatatan@gmail.com',
+            name: 'Panel Catatan'
+        });
+        const purchase = await session.api(PORT, '/transactions', {
+            cookie: pembeli.cookie,
+            body: { packageId: 'PKG-P30' }
+        });
+        assert.strictEqual(purchase.status, 201);
+        const note = 'Dana sudah masuk rekening merchant.';
+        const confirmed = await session.api(PORT, `/admin/transactions/${purchase.body.transaction.id}/confirm`, {
+            cookie: admin.cookie,
+            body: { note }
+        });
+        assert.strictEqual(confirmed.status, 200);
+        assert.strictEqual(confirmed.body.transaction.verification.note, note);
+        assert.ok(confirmed.body.transaction.subscription.startedAt, 'periode langganan tampil di detail');
+        assert.ok(confirmed.body.transaction.history.some((step) => step.note === note),
+            'catatan ikut tercatat di riwayat status');
+
+        const detail = await session.api(PORT, `/admin/transactions/${purchase.body.transaction.id}`, { cookie: admin.cookie });
+        assert.strictEqual(detail.body.transaction.verification.note, note, 'catatan tersimpan di berkas');
+    });
+
+    await test('urutan paket bisa diatur admin dan langsung dipakai daftar paket', async () => {
+        const created = await session.api(PORT, '/admin/packages', {
+            cookie: admin.cookie,
+            body: { name: 'PAKET UJI URUTAN', days: 3, price: 5000, sort: 0 }
+        });
+        assert.strictEqual(created.status, 201);
+        assert.strictEqual(created.body.package.sort, 0);
+
+        const list = await session.api(PORT, '/admin/packages', { cookie: admin.cookie });
+        assert.strictEqual(list.body.packages[0].id, created.body.package.id, 'urutan 0 tampil paling depan');
+
+        const moved = await session.api(PORT, `/admin/packages/${created.body.package.id}`, {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { sort: 99 }
+        });
+        assert.strictEqual(moved.status, 200);
+        const after = await session.api(PORT, '/admin/packages', { cookie: admin.cookie });
+        assert.notStrictEqual(after.body.packages[0].id, created.body.package.id);
+
+        await session.api(PORT, `/admin/packages/${created.body.package.id}`, {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { active: false }
+        });
+    });
+
     await test('perubahan tetap tersimpan setelah data dibaca ulang dari berkas', async () => {
         const db = require('../lib/db');
         const stored = db.getPackage('PKG-P30');
