@@ -131,6 +131,13 @@
             box-shadow: none;
         }
         .sid-btn.danger-ghost:hover { background: rgba(255, 107, 107, 0.12); }
+        .confirm-card { width: min(460px, 100%); }
+        .confirm-card p { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--sid-text); }
+        .confirm-card .sid-muted { display: block; margin-top: 8px; font-size: 12px; }
+        /* Di layar sempit, BATAL di atas dan tombol merusak di bawah agar tidak salah tekan. */
+        @media (max-width: 980px) {
+            .confirm-card .modal-actions { flex-direction: column; }
+        }
 
         /* ---------- kartu paket ---------- */
         .pkg-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
@@ -452,6 +459,18 @@
     </div>
 </div>
 
+<div class="sid-modal" id="confirmModal" hidden>
+    <div class="sid-card confirm-card">
+        <h3 id="confirmTitle">Konfirmasi</h3>
+        <p id="confirmText"></p>
+        <span class="sid-muted" id="confirmHint"></span>
+        <div class="modal-actions">
+            <button class="sid-btn ghost sm" id="confirmNo" type="button">BATAL</button>
+            <button class="sid-btn danger sm" id="confirmYes" type="button">YA, LANJUTKAN</button>
+        </div>
+    </div>
+</div>
+
 <div class="sid-modal" id="pkgModal" hidden>
     <div class="sid-card">
         <h3 id="pkgModalTitle">Edit paket</h3>
@@ -479,6 +498,9 @@
         : '-');
     let currentTransaction = null;
     let currentUser = null;
+    // Panel boleh dipindah sebelum sesi selesai diperiksa; datanya baru dimuat
+    // setelah boot() memastikan akun ini administrator.
+    let authorized = false;
     let packages = [];
     let editingPackage = null;
 
@@ -496,7 +518,7 @@
             keys: loadKeys,
             logs: loadLogs
         }[name];
-        if (loader) {
+        if (loader && authorized) {
             loader();
         }
     }
@@ -607,6 +629,56 @@
         $('confirmField').hidden = !canDecide;
         $('confirmNote').value = '';
         $('trxModal').hidden = false;
+    }
+
+    // Konfirmasi memakai dialog di dalam halaman, bukan window.confirm:
+    // dialog bawaan browser bisa diblokir (webview Instagram/TikTok) sehingga
+    // tombol hapus tampak tidak berfungsi.
+    function askConfirm({ title, text, note = '', yesLabel = 'YA, LANJUTKAN', danger = true }) {
+        return new Promise((resolve) => {
+            $('confirmTitle').textContent = title;
+            $('confirmText').textContent = text;
+            $('confirmHint').textContent = note;
+            $('confirmYes').textContent = yesLabel;
+            $('confirmYes').className = danger ? 'sid-btn danger sm' : 'sid-btn ok sm';
+            $('confirmModal').hidden = false;
+            $('confirmYes').focus();
+
+            const finish = (answer) => {
+                $('confirmModal').hidden = true;
+                $('confirmYes').removeEventListener('click', onYes);
+                $('confirmNo').removeEventListener('click', onNo);
+                $('confirmModal').removeEventListener('click', onBackdrop);
+                document.removeEventListener('keydown', onKey);
+                resolve(answer);
+            };
+            const onYes = () => finish(true);
+            const onNo = () => finish(false);
+            const onBackdrop = (event) => {
+                if (event.target === $('confirmModal')) finish(false);
+            };
+            const onKey = (event) => {
+                if (event.key === 'Escape') finish(false);
+            };
+            $('confirmYes').addEventListener('click', onYes);
+            $('confirmNo').addEventListener('click', onNo);
+            $('confirmModal').addEventListener('click', onBackdrop);
+            document.addEventListener('keydown', onKey);
+        });
+    }
+
+    // Kalau panel sudah baru tetapi server masih proses lama, rute baru belum ada.
+    function errorText(err) {
+        if (err.status === 404 && !err.code) {
+            return 'Server belum punya rute ini. Restart server (node server.js) lalu coba lagi.';
+        }
+        if (err.status === 405) {
+            return 'Metode ini belum didukung server. Restart server lalu coba lagi.';
+        }
+        if (err.code === 'INVALID_STATUS') {
+            return 'Server masih versi lama. Restart server lalu coba lagi.';
+        }
+        return err.message;
     }
 
     function initials(user) {
@@ -736,9 +808,15 @@
             button.addEventListener('click', async () => {
                 const willBeActive = button.getAttribute('data-active') !== '1';
                 const label = button.closest('.pkg').querySelector('h4').textContent;
-                if (!window.confirm(willBeActive
-                    ? `Aktifkan ${label}? Paket akan bisa dibeli lagi.`
-                    : `Nonaktifkan ${label}? Paket tidak bisa dibeli lagi, tetapi langganan yang sudah berjalan tetap aktif.`)) {
+                const proceed = await askConfirm({
+                    title: willBeActive ? 'Aktifkan paket' : 'Nonaktifkan paket',
+                    text: willBeActive
+                        ? `${label} akan bisa dibeli lagi.`
+                        : `${label} tidak bisa dibeli lagi. Langganan yang sudah berjalan tetap aktif sampai masa berakhirnya.`,
+                    yesLabel: willBeActive ? 'YA, AKTIFKAN' : 'YA, MATIKAN',
+                    danger: !willBeActive
+                });
+                if (!proceed) {
                     return;
                 }
                 try {
@@ -857,6 +935,12 @@
             </tr>`).join('') : '<tr><td colspan="6" class="sid-muted empty">Belum ada aktivitas.</td></tr>';
     }
 
+    // Tab dipasang sebelum pemeriksaan sesi supaya klik tetap berfungsi
+    // walau jaringan lambat.
+    document.querySelectorAll('.sid-tab').forEach((tab) => {
+        tab.addEventListener('click', () => showPanel(tab.getAttribute('data-tab')));
+    });
+
     async function boot() {
         const session = await SID.me();
         if (!session) {
@@ -884,10 +968,6 @@
                 <button class="sid-btn ghost sm" id="logout" type="button">Keluar</button>
             </div>`;
         $('logout').addEventListener('click', () => SID.logout());
-
-        document.querySelectorAll('.sid-tab').forEach((tab) => {
-            tab.addEventListener('click', () => showPanel(tab.getAttribute('data-tab')));
-        });
 
         $('trxReload').addEventListener('click', loadTransactions);
         $('trxSearch').addEventListener('input', () => {
@@ -959,7 +1039,13 @@
         $('sysKeyEdit').addEventListener('click', async () => {
             const value = readSystemKeyInput();
             if (!value) return;
-            if (!window.confirm('Ganti API Key yang tersimpan dengan nilai baru?')) {
+            const proceed = await askConfirm({
+                title: 'Ganti API Key',
+                text: 'Kunci yang tersimpan sekarang akan diganti dengan nilai di kolom input.',
+                note: 'Layanan yang masih memakai kunci lama akan berhenti bekerja.',
+                yesLabel: 'YA, GANTI'
+            });
+            if (!proceed) {
                 return;
             }
             try {
@@ -987,7 +1073,13 @@
         });
 
         $('sysKeyDelete').addEventListener('click', async () => {
-            if (!window.confirm('Hapus API Key yang tersimpan? Tindakan ini tidak bisa dibatalkan.')) {
+            const proceed = await askConfirm({
+                title: 'Hapus API Key',
+                text: 'Kunci sistem akan dihapus dari server.',
+                note: 'Tindakan ini tidak bisa dibatalkan dari panel.',
+                yesLabel: 'YA, HAPUS'
+            });
+            if (!proceed) {
                 return;
             }
             try {
@@ -1028,17 +1120,20 @@
                 await loadUsers();
                 SID.toast('Data pengguna disimpan.', 'ok');
             } catch (err) {
-                SID.toast(err.message, 'bad');
+                SID.toast(errorText(err), 'bad');
             }
         });
 
         $('userDelete').addEventListener('click', async () => {
             if (!currentUser) return;
             const email = currentUser.email;
-            if (!window.confirm(`Hapus akun ${email}? Akun tidak bisa login lagi, sesi aktif dan kunci OBS-nya dicabut.`)) {
-                return;
-            }
-            if (!window.confirm(`Konfirmasi terakhir: hapus akun ${email}? Tindakan ini tidak bisa dibatalkan dari panel.`)) {
+            const proceed = await askConfirm({
+                title: 'Hapus akun',
+                text: `Akun ${email} akan dihapus: tidak bisa login lagi, sesi aktif diputus, dan kunci OBS-nya dicabut.`,
+                note: 'Riwayat transaksi tetap tersimpan untuk pembukuan. Tindakan ini tidak bisa dibatalkan dari panel.',
+                yesLabel: 'YA, HAPUS'
+            });
+            if (!proceed) {
                 return;
             }
             try {
@@ -1048,16 +1143,22 @@
                 await Promise.all([loadUsers(), loadOverview()]);
                 SID.toast('Akun dihapus. Riwayat transaksi tetap tersimpan.', 'ok');
             } catch (err) {
-                SID.toast(err.message, 'bad');
+                SID.toast(errorText(err), 'bad');
             }
         });
 
         $('userToggle').addEventListener('click', async () => {
             if (!currentUser) return;
             const nextActive = currentUser.active === false;
-            if (!window.confirm(nextActive
-                ? `Aktifkan kembali akun ${currentUser.email}?`
-                : `Nonaktifkan akun ${currentUser.email}? Pengguna tidak bisa login sampai diaktifkan lagi.`)) {
+            const proceed = await askConfirm({
+                title: nextActive ? 'Aktifkan akun' : 'Blokir akun',
+                text: nextActive
+                    ? `${currentUser.email} bisa login lagi seperti biasa.`
+                    : `${currentUser.email} tidak bisa login sampai diaktifkan kembali.`,
+                yesLabel: nextActive ? 'YA, AKTIFKAN' : 'YA, BLOKIR',
+                danger: !nextActive
+            });
+            if (!proceed) {
                 return;
             }
             try {
@@ -1082,7 +1183,13 @@
                 return;
             }
             const label = $('userPackageSelect').selectedOptions[0].textContent.trim();
-            if (!window.confirm(`Tetapkan ${label} untuk ${currentUser.email}? Masa aktif dihitung dari sekarang.`)) {
+            const proceed = await askConfirm({
+                title: 'Tetapkan paket',
+                text: `${label} akan diberikan ke ${currentUser.email}. Masa aktif dihitung dari sekarang.`,
+                yesLabel: 'YA, TERAPKAN',
+                danger: false
+            });
+            if (!proceed) {
                 return;
             }
             try {
@@ -1153,7 +1260,13 @@
 
         $('trxConfirm').addEventListener('click', async () => {
             if (!currentTransaction) return;
-            if (!window.confirm(`Konfirmasi pembayaran ${currentTransaction.id}? Paket akan langsung aktif.`)) {
+            const proceed = await askConfirm({
+                title: 'Konfirmasi pembayaran',
+                text: `Pembayaran ${currentTransaction.id} akan disetujui dan paket langsung aktif.`,
+                yesLabel: 'YA, KONFIRMASI',
+                danger: false
+            });
+            if (!proceed) {
                 return;
             }
             try {
@@ -1193,8 +1306,10 @@
             }
         });
 
+        authorized = true;
         await loadOverview();
-        showPanel('transactions');
+        const activeTab = document.querySelector('.sid-tab.active');
+        showPanel(activeTab ? activeTab.getAttribute('data-tab') : 'transactions');
     }
 
     boot().catch((err) => SID.toast(err.message, 'bad'));

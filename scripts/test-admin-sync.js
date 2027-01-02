@@ -153,6 +153,30 @@ test('daftar pengguna ringkas dan pengelolaan akun lengkap ada di panel', () => 
     assert.ok(/body:\s*\{\s*nameOverride/.test(PANEL), 'edit akun harus mengirim nameOverride');
 });
 
+test('konfirmasi panel memakai dialog sendiri, bukan window.confirm', () => {
+    assert.ok(!/window\.confirm\s*\(/.test(PANEL),
+        'window.confirm bisa diblokir webview sehingga tombol hapus tampak mati');
+    expectText('id="confirmModal"', 'dialog konfirmasi di dalam halaman');
+    expectText('function askConfirm', 'pembantu konfirmasi');
+    expectText("$('confirmYes')", 'tombol setuju konfirmasi');
+    expectText("$('confirmNo')", 'tombol batal konfirmasi');
+    const confirms = PANEL.match(/await askConfirm\(/g) || [];
+    assert.ok(confirms.length >= 7, `semua aksi berisiko harus lewat askConfirm (ditemukan ${confirms.length})`);
+});
+
+test('tidak ada id ganda di panel admin', () => {
+    const ids = [...PANEL.matchAll(/\sid="([^"]+)"/g)].map((item) => item[1]);
+    const seen = new Set();
+    const duplicates = new Set();
+    for (const id of ids) {
+        if (seen.has(id)) {
+            duplicates.add(id);
+        }
+        seen.add(id);
+    }
+    assert.deepStrictEqual([...duplicates], [], `id ganda membuat $('id') menunjuk elemen salah: ${[...duplicates].join(', ')}`);
+});
+
 test('panel menampilkan seluruh keadaan langganan pengguna', () => {
     expectText('sub.state', 'status langganan');
     expectText('sub.queued', 'antrean paket');

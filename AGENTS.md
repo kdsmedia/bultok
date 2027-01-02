@@ -43,6 +43,8 @@ Panel admin wajib sinkron dengan API: setiap rute `/api/admin/*` harus dipakai p
 
 Pengelolaan akun dari panel: daftar pengguna sengaja ringkas (avatar inisial, nama, email, status, tombol KELOLA) dan seluruh detail baru tampil di modal. Modal itu yang menangani blokir/aktifkan, edit `nameOverride` + `note` (nama tampilan tidak tertimpa saat pengguna login lagi), dan hapus akun. Hapus bersifat lunak: `deletedAt` diset, `active` jadi false, semua sesi pengguna diputus, kunci OBS dicabut, dan transaksi tetap tersimpan untuk pembukuan; akun terhapus hilang dari daftar, detailnya 404, dan login ditolak dengan `ACCOUNT_DELETED`. Akun administrator tidak bisa dinonaktifkan maupun dihapus (`ADMIN_PROTECTED`).
 
+Panel admin tidak memakai `window.confirm`: dialog bawaan browser bisa diblokir di webview (Instagram/TikTok) sehingga tombol seperti HAPUS tampak tidak berfungsi. Semua konfirmasi memakai `askConfirm()` + `#confirmModal` di dalam halaman. Id elemen panel juga harus unik karena `$('id')` mengambil elemen pertama yang cocok; `test-admin-sync.js` menjaga kedua aturan itu.
+
 ## Protokol WebSocket
 
 Klien → server: `{type:'connect', username}`, `{type:'sound-ended', soundId}`, `{type:'welcome-get'}`, `{type:'welcome-set', settings}`, `{type:'welcome-preview'}`, `{type:'welcome-reset'}`, `{type:'welcome-reset-stats'}`, `{type:'welcome-test-voice', gender}`, `{type:'welcome-stop-voice'}`, `{type:'speak-ended', id, ok}`.
