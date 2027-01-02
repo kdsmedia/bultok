@@ -9,6 +9,8 @@
         body {
             height: 100%;
             width: 100%;
+            /* tarik-untuk-muat-ulang ditangani sendiri, matikan versi bawaan browser */
+            overscroll-behavior-y: contain;
         }
 
         html {
@@ -1154,53 +1156,6 @@
                 visibility 0s linear 0s;
         }
 
-        /* Indikator tarik ke bawah untuk memuat ulang */
-        #pullRefresh {
-            position: fixed;
-            top: 0;
-            left: 50%;
-            transform: translate(-50%, -80px);
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 10px 18px;
-            border-radius: 0 0 18px 18px;
-            background: rgba(12, 20, 32, 0.92);
-            color: #cfe8ff;
-            font-size: 14px;
-            font-weight: 600;
-            letter-spacing: 0.02em;
-            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.2s ease;
-            z-index: 4000;
-        }
-        #pullRefresh.pulling {
-            opacity: 1;
-        }
-        #pullRefresh.ready .pull-label::after {
-            content: ' - lepaskan';
-        }
-        #pullRefresh.loading .pull-label::after {
-            content: ' - memuat...';
-        }
-        #pullRefresh.loading .pull-spinner {
-            animation: pull-spin 0.9s linear infinite;
-        }
-        .pull-spinner {
-            width: 16px;
-            height: 16px;
-            border-radius: 50%;
-            border: 2px solid rgba(120, 200, 255, 0.35);
-            border-top-color: #7fd2ff;
-        }
-        @keyframes pull-spin {
-            to {
-                transform: rotate(360deg);
-            }
-        }
-
         /* Ukuran lubang bingkai diatur --hole-w/--hole-h dari FRAME_LAYOUT */
         .big-photo-avatar {
             position: absolute;
@@ -1295,10 +1250,6 @@
     <button id="settingsButton" type="button" aria-label="Pengaturan" title="Pengaturan">&#9881;</button>
     <div id="status"></div>
     <div id="viewers"></div>
-    <div id="pullRefresh" aria-hidden="true">
-        <span class="pull-spinner"></span>
-        <span class="pull-label">Tarik untuk memuat ulang</span>
-    </div>
 
     <div class="big-photo" id="bigPhoto">
         <img class="big-photo-avatar" id="bigPhotoAvatar" alt="">
@@ -2982,78 +2933,116 @@
         }
 
         // ---------- Tarik ke bawah untuk memuat ulang halaman ----------
-        const pullRefresh = document.getElementById('pullRefresh');
-        const PULL_TRIGGER = 96;
-        const PULL_MAX = 150;
+        // Tanpa indikator: tarikan tidak mengubah tampilan sama sekali.
+        const PULL_TRIGGER = 96;    // jarak tarik (px, setelah redaman) yang memicu muat ulang
+        const PULL_DAMPING = 0.55;
+        const PULL_SLOP = 14;       // ambang awal agar ketukan dan geser kecil tidak memicu
+        const PULL_IGNORE = 'button, input, select, textarea, a, label, '
+            + '[contenteditable="true"], [data-no-pull], #settingsPopup';
+
         let pullStart = null;
         let pullDistance = 0;
         let pullActive = false;
         let pullLoading = false;
 
-        function resetPull() {
-            pullStart = null;
-            pullActive = false;
-            pullDistance = 0;
-            if (!pullLoading) {
-                pullRefresh.classList.remove('pulling', 'ready');
-                pullRefresh.style.transform = '';
-            }
+        function pageScrollTop() {
+            const scroller = document.scrollingElement || document.documentElement;
+            return window.scrollY || window.pageYOffset || (scroller ? scroller.scrollTop : 0) || 0;
         }
 
-        window.addEventListener('pointerdown', (event) => {
-            if (pullLoading || window.scrollY > 0) {
-                return;
+        function pullBlocked(target) {
+            if (pullLoading || pageScrollTop() > 0) {
+                return true;
             }
-            if (typeof event.button === 'number' && event.button !== 0) {
-                return;
-            }
-            if (event.target instanceof Element && event.target.closest('button, input, select, textarea, a')) {
-                return;
-            }
-            pullStart = { x: event.clientX, y: event.clientY };
-            pullDistance = 0;
-            pullActive = false;
-        });
+            return Boolean(target && typeof target.closest === 'function' && target.closest(PULL_IGNORE));
+        }
 
-        window.addEventListener('pointermove', (event) => {
+        function pullBegin(x, y, target) {
+            pullCancel();
+            if (pullBlocked(target)) {
+                return;
+            }
+            pullStart = { x, y };
+        }
+
+        function pullMove(x, y, event) {
             if (!pullStart || pullLoading) {
                 return;
             }
-            const dy = event.clientY - pullStart.y;
-            const dx = Math.abs(event.clientX - pullStart.x);
+            const dy = y - pullStart.y;
             if (!pullActive) {
-                if (dy < 14 || dy < dx) {
+                // geser mendatar atau belum cukup jauh: biarkan scroll dan interaksi normal
+                if (dy < PULL_SLOP || dy < Math.abs(x - pullStart.x)) {
                     return;
                 }
                 pullActive = true;
-                pullRefresh.classList.add('pulling');
             }
-            pullDistance = Math.min(Math.max(dy * 0.55, 0), PULL_MAX);
-            pullRefresh.style.transform = `translate(-50%, ${(pullDistance - 80).toFixed(1)}px)`;
-            pullRefresh.classList.toggle('ready', pullDistance >= PULL_TRIGGER);
-        });
+            pullDistance = Math.max(dy * PULL_DAMPING, 0);
+            if (event && event.cancelable && typeof event.preventDefault === 'function') {
+                event.preventDefault();
+            }
+        }
 
-        window.addEventListener('pointerup', () => {
+        function pullCancel() {
+            pullStart = null;
+            pullActive = false;
+            pullDistance = 0;
+        }
+
+        function pullEnd() {
             if (!pullStart) {
                 return;
             }
-            const triggered = pullActive && pullDistance >= PULL_TRIGGER;
-            pullStart = null;
-            pullActive = false;
+            const triggered = pullActive && pullDistance >= PULL_TRIGGER && !pullLoading;
+            pullCancel();
             if (!triggered) {
-                resetPull();
                 return;
             }
-            pullLoading = true;
-            pullRefresh.classList.add('pulling', 'loading');
-            pullRefresh.classList.remove('ready');
-            pullRefresh.style.transform = 'translate(-50%, 0)';
-            setTimeout(() => {
-                window.location.reload();
-            }, 260);
-        });
+            pullLoading = true;     // kunci sampai halaman benar-benar dimuat ulang
+            window.location.reload();
+        }
 
-        window.addEventListener('pointercancel', resetPull);
+        // Pointer Events mencakup mouse, sentuh, dan stylus; tetap aktif saat bilah
+        // browser/aplikasi disembunyikan maupun dalam mode layar penuh.
+        if (typeof window.PointerEvent === 'function') {
+            window.addEventListener('pointerdown', (event) => {
+                if (event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0)) {
+                    pullCancel();
+                    return;
+                }
+                pullBegin(event.clientX, event.clientY, event.target);
+            }, { passive: true });
+
+            window.addEventListener('pointermove', (event) => {
+                if (event.isPrimary === false) {
+                    return;
+                }
+                pullMove(event.clientX, event.clientY, event);
+            }, { passive: false });
+
+            window.addEventListener('pointerup', pullEnd, { passive: true });
+            window.addEventListener('pointercancel', pullCancel, { passive: true });
+        } else {
+            window.addEventListener('touchstart', (event) => {
+                const touch = event.touches && event.touches[0];
+                if (!touch || event.touches.length > 1) {
+                    pullCancel();
+                    return;
+                }
+                pullBegin(touch.clientX, touch.clientY, event.target);
+            }, { passive: true });
+
+            window.addEventListener('touchmove', (event) => {
+                const touch = event.touches && event.touches[0];
+                if (!touch) {
+                    return;
+                }
+                pullMove(touch.clientX, touch.clientY, event);
+            }, { passive: false });
+
+            window.addEventListener('touchend', pullEnd, { passive: true });
+            window.addEventListener('touchcancel', pullCancel, { passive: true });
+        }
 
         function notifySoundEnded() {
             if (currentSoundId === null) {

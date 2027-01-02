@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/test-welcome.js && node scripts/test-user-info.js && node scripts/test-tts.js && node scripts/test-floating.js && node scripts/test-gift.js && node scripts/test-audio.js && node scripts/test-music.js"
+    "test": "node scripts/test-welcome.js && node scripts/test-user-info.js && node scripts/test-tts.js && node scripts/test-floating.js && node scripts/test-gift.js && node scripts/test-audio.js && node scripts/test-music.js && node scripts/test-pull-refresh.js"
   },
   "dependencies": {
     "@andresaya/edge-tts": "^1.9.2",

@@ -662,18 +662,6 @@ async function run() {
         assert(/ORBIT_OVERSCAN/.test(html), 'orbit induk tidak punya penyembul keluar layar');
     });
 
-    await test('tarik ke bawah memuat ulang halaman', () => {
-        assert(html.includes('id="pullRefresh"'), 'indikator tarik-untuk-muat-ulang tidak ada');
-        assert(/#pullRefresh\.loading \.pull-spinner/.test(html), 'animasi loading tidak ada');
-        assert(/const PULL_TRIGGER = \d+/.test(html), 'ambang tarikan tidak diatur');
-        assert(html.includes("addEventListener('pointermove'"), 'tarikan tidak dilacak');
-        assert(html.includes('window.location.reload()'), 'halaman tidak dimuat ulang setelah ditarik');
-        assert(
-            /pointerdown[\s\S]{0,400}closest\('button, input, select, textarea, a'\)/.test(html),
-            'tarikan bisa bentrok dengan tombol'
-        );
-    });
-
     console.log(`\n${passed} lulus, ${failed} gagal`);
     if (failed > 0) {
         process.exitCode = 1;
