@@ -181,6 +181,14 @@ async function main() {
         assert.strictEqual(allowed.status, 200);
     });
 
+    await test('akun pemilik aplikasi diakui sebagai administrator', () => {
+        const config = require('../lib/config');
+        assert.strictEqual(config.isAdminEmail('appsidhanieofficial@gmail.com'), true);
+        assert.strictEqual(config.isAdminEmail('appsidhanie@gmail.com'), true);
+        assert.strictEqual(config.isAdminEmail('pengguna@gmail.com'), false);
+        assert.strictEqual(config.isAdminEmail(''), false);
+    });
+
     await test('dashboard pengguna tersedia dan alamat lama dialihkan', async () => {
         const page = await fetch(`http://127.0.0.1:${PORT}/dashboard.html`);
         assert.strictEqual(page.status, 200);

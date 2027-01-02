@@ -6,7 +6,8 @@ Aplikasi konektor TikTok LIVE: server Node/Express + `ws`, overlay web di `publi
 
 ```bash
 npm install
-node server.js          # default PORT=3000; PORT=12000 dipakai saat uji lokal
+npm run dev             # PORT=12000, URL pengembangan yang terdaftar di Firebase
+node server.js          # default PORT=3000 bila PORT tidak diisi
 ```
 
 Butuh Node >= 20. `node --check server.js` untuk cek sintaks cepat.
@@ -52,6 +53,12 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 | 50–199 | VIP 3 |
 | 200–999 | VIP 4 |
 | >= 1000 | VIP 5 |
+
+## Lingkungan pengembangan
+
+URL pengembangan yang dipakai sekarang: `https://work-1-hmpznboihrxhfsgq.prod-runtime.all-hands.dev` (port 12000). Domain itu sudah didaftarkan di Firebase Console sebagai authorized domain, jadi login Google bisa diuji langsung di sana. Jalankan aplikasi dengan `npm run dev` agar port-nya cocok; jangan ganti domain tanpa menambahkannya dulu di Firebase (kalau tidak, popup login gagal `auth/unauthorized-domain`).
+
+Data pengembangan tersimpan di `data/` pada mesin ini (diabaikan git). Uji otomatis tetap memakai direktori sementara, jadi tidak mengotori data pengembangan.
 
 ## Ikon dan splashscreen
 

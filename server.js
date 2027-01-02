@@ -12,6 +12,9 @@ const sidSubscription = require('./lib/subscription');
 const { router: sidApi } = require('./lib/api');
 
 const app = express();
+// Dijalankan di belakang proxy runtime (HTTPS -> HTTP), jadi protokol dan IP
+// asli diambil dari header proxy.
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server, maxPayload: 1024 * 1024 });
 

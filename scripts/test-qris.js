@@ -5,10 +5,8 @@ const { EventEmitter } = require('events');
 const path = require('path');
 const session = require('./helpers/session');
 const qris = require('../lib/payments/qris-payload');
-const config = require('../lib/config');
 
 const PORT = 45884;
-const STATIC_PAYLOAD = config.QRIS_PAYLOAD;
 
 const connectorPath = require.resolve('tiktok-live-connector');
 class FakeConnection extends EventEmitter {
@@ -24,7 +22,11 @@ require.cache[connectorPath] = {
     exports: { TikTokLiveConnection: FakeConnection }
 };
 
+// DATA_DIR harus diarahkan sebelum lib/config dimuat, kalau tidak uji ini
+// menulis ke data/ pengembangan.
 session.useTempDataDir();
+const config = require('../lib/config');
+const STATIC_PAYLOAD = config.QRIS_PAYLOAD;
 const { privateKey } = session.installTestKeys();
 process.env.PORT = String(PORT);
 require(path.join(__dirname, '..', 'server.js'));
