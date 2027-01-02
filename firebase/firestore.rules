@@ -1,0 +1,14 @@
+rules_version = '2';
+
+// BULTOK tidak memakai Firestore: seluruh data (users, transactions, packages,
+// api-keys, sessions, admin-logs) disimpan server sebagai berkas JSON lewat
+// lib/store.js. Browser tidak pernah membuka SDK Firestore, jadi satu-satunya
+// aturan yang aman adalah menolak semua akses klien. Ini juga mencegah koleksi
+// yang tanpa sengaja dibuat dari konsol menjadi terbaca publik.
+service cloud.firestore {
+    match /databases/{database}/documents {
+        match /{document=**} {
+            allow read, write: if false;
+        }
+    }
+}

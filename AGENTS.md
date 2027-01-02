@@ -37,6 +37,8 @@ Butuh Node >= 20. `node --check server.js` untuk cek sintaks cepat.
 - `public/frames/vip1..vip5.png` — bingkai gift transparan 512x512, dihasilkan `scripts/extract-frames.py` dari `1798551411048.jpg`.
 - `public/sounds/` — efek suara (`anjay`, `hallo`, `kentut`, `winner`).
 
+Aturan Firebase ada di `firebase/firestore.rules` dan `firebase/database.rules.json`: keduanya menolak semua akses klien karena aplikasi ini tidak memakai database cloud — data tetap di berkas JSON pada `data/` dan hanya disentuh server. Firebase Storage sengaja tidak dipakai (fitur berbayar), jadi `storageBucket` juga tidak dikirim ke browser. Terapkan aturannya dengan `npm run rules:deploy` (membutuhkan `FIREBASE_TOKEN` atau `firebase login`); `npm run rules:check` hanya memvalidasi berkas secara lokal lewat `scripts/test-rules.js`, yang juga gagal bila ada halaman klien memuat SDK Firestore/Realtime Database/Storage.
+
 ## Protokol WebSocket
 
 Klien → server: `{type:'connect', username}`, `{type:'sound-ended', soundId}`, `{type:'welcome-get'}`, `{type:'welcome-set', settings}`, `{type:'welcome-preview'}`, `{type:'welcome-reset'}`, `{type:'welcome-reset-stats'}`, `{type:'welcome-test-voice', gender}`, `{type:'welcome-stop-voice'}`, `{type:'speak-ended', id, ok}`.
