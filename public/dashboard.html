@@ -75,18 +75,27 @@
         }
         .status-note b { color: var(--sid-text); }
 
-        /* daftar paket */
-        .plan {
-            display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
-            align-items: center; gap: 14px; padding: 11px 0;
-            border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+        /* daftar paket: minicard sebaris tiga */
+        .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+        .plan-card {
+            display: flex; flex-direction: column; align-items: center; gap: 3px;
+            padding: 9px 7px; border-radius: 12px; text-align: center;
+            background: rgba(255, 255, 255, 0.03); border: 1px solid var(--sid-line);
         }
-        .plan:last-child { border-bottom: 0; padding-bottom: 0; }
-        .plan:first-child { padding-top: 0; }
-        .plan[data-off='1'] { opacity: 0.5; }
-        .plan .pname { font-size: 13.5px; font-weight: 700; }
-        .plan .pdays { font-size: 11px; color: var(--sid-muted); margin-top: 2px; }
-        .plan .pprice { font-size: 13.5px; font-weight: 800; color: var(--sid-gold); font-variant-numeric: tabular-nums; }
+        .plan-card[data-off='1'] { opacity: 0.45; }
+        .plan-card .medal {
+            display: grid; place-items: center; width: 22px; height: 22px;
+            border-radius: 999px; font-size: 13px; line-height: 1;
+            font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif;
+            background: rgba(255, 255, 255, 0.05); border: 1px solid var(--sid-line);
+        }
+        .plan-card:nth-child(1) .medal { background: rgba(240, 196, 94, 0.16); border-color: rgba(240, 196, 94, 0.36); }
+        .plan-card:nth-child(2) .medal { background: rgba(198, 209, 224, 0.14); border-color: rgba(198, 209, 224, 0.32); }
+        .plan-card:nth-child(3) .medal { background: rgba(206, 146, 96, 0.16); border-color: rgba(206, 146, 96, 0.34); }
+        .plan-card .pdays { font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase; color: var(--sid-muted); }
+        .plan-card .pdays b { font-size: 15px; color: var(--sid-text); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+        .plan-card .pprice { font-size: 12px; font-weight: 800; color: var(--sid-gold); font-variant-numeric: tabular-nums; }
+        .plan-card .sid-btn { width: 100%; margin-top: 3px; padding: 6px 8px; font-size: 11.5px; border-radius: 9px; }
 
         /* pembayaran */
         .pay { display: grid; grid-template-columns: 182px minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -165,7 +174,7 @@
         <div class="col">
             <div class="sid-card">
                 <h3 class="card-title">Pilih paket</h3>
-                <div id="packages"><p class="sid-muted">Memuat paket...</p></div>
+                <div class="plans" id="packages"><p class="sid-muted">Memuat paket...</p></div>
             </div>
 
             <div class="sid-card" id="paymentCard" hidden>
@@ -245,6 +254,8 @@
 
     const $ = (id) => document.getElementById(id);
     const esc = SID.escapeHtml;
+
+    const MEDALS = ['🥇', '🥈', '🥉'];
 
     const SHORT_STATUS = {
         BERHASIL: 'Lunas',
@@ -328,12 +339,10 @@
             box.innerHTML = '<p class="sid-muted">Belum ada paket yang dijual.</p>';
             return;
         }
-        box.innerHTML = packages.map((item) => `
-            <div class="plan" data-off="${item.active ? 0 : 1}">
-                <div>
-                    <div class="pname">${esc(item.name)}</div>
-                    <div class="pdays">${item.days} hari${item.active ? '' : ' &middot; tidak tersedia'}</div>
-                </div>
+        box.innerHTML = packages.map((item, index) => `
+            <div class="plan-card" data-off="${item.active ? 0 : 1}" title="${esc(item.name)}${item.active ? '' : ' (tidak tersedia)'}">
+                <div class="medal">${MEDALS[index] || '🎖️'}</div>
+                <div class="pdays"><b>${item.days}</b> hari</div>
                 <div class="pprice">${SID.rupiah(item.price)}</div>
                 <button class="sid-btn sm" data-buy="${esc(item.id)}" ${item.active ? '' : 'disabled'}>Pilih</button>
             </div>`).join('');
