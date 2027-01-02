@@ -141,6 +141,9 @@
         .modal-actions {
             display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;
             margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.07);
+            position: sticky; bottom: -1px;
+            background: linear-gradient(180deg, rgba(11, 17, 28, 0.92), rgba(9, 13, 22, 0.99));
+            backdrop-filter: blur(4px);
         }
         .sid-modal .sid-card > h3:first-child { margin-bottom: 12px; }
         .sid-modal .sid-row { gap: 12px; flex-wrap: wrap; }
@@ -191,7 +194,7 @@
             .who { width: 100%; justify-content: space-between; }
             .who .who-meta { flex: 1 1 auto; }
             .sid-tabs { gap: 5px; }
-            .sid-tab { padding: 7px 4px; font-size: 10px; line-height: 1.2; letter-spacing: 0; min-height: 40px; }
+            .sid-tab { padding: 8px 4px; font-size: 11px; line-height: 1.2; letter-spacing: 0; min-height: 40px; }
             .sid-toolbar .admin-input, .sid-toolbar .admin-select, .sid-toolbar .sid-btn { flex: 1 1 100%; width: 100%; }
             .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .stat { min-height: 0; padding: 12px 14px; }
@@ -230,11 +233,11 @@
     <div class="stats" id="stats"></div>
 
     <div class="sid-tabs" id="tabs">
-        <button class="sid-tab active" data-tab="transactions">Manajemen pembelian &amp; transaksi</button>
-        <button class="sid-tab" data-tab="users">Daftar pengguna</button>
-        <button class="sid-tab" data-tab="packages">Daftar paket</button>
-        <button class="sid-tab" data-tab="keys">Pengelolaan API key</button>
-        <button class="sid-tab" data-tab="logs">Log aktivitas</button>
+        <button class="sid-tab active" data-tab="transactions">Transaksi</button>
+        <button class="sid-tab" data-tab="users">Pengguna</button>
+        <button class="sid-tab" data-tab="packages">Paket</button>
+        <button class="sid-tab" data-tab="keys">API key</button>
+        <button class="sid-tab" data-tab="logs">Log</button>
     </div>
 
     <div class="layout">
@@ -298,7 +301,7 @@
                 <div class="sid-field"><label for="pkgName">Nama paket</label><input class="admin-input" id="pkgName" placeholder="PAKET 4 - 60 HARI"></div>
                 <div class="sid-field"><label for="pkgDays">Durasi (hari)</label><input class="admin-input" id="pkgDays" type="number" min="1" placeholder="60"></div>
                 <div class="sid-field"><label for="pkgPrice">Harga (Rp)</label><input class="admin-input" id="pkgPrice" type="number" min="0" placeholder="150000"></div>
-                <div class="form-action"><button class="sid-btn sm" id="pkgCreate" type="button">Tambah paket</button></div>
+                <div class="form-action"><button class="sid-btn sm" id="pkgCreate" type="button">Tambah</button></div>
             </div>
             <div class="pkg-grid" id="packageBody"><p class="sid-muted">Memuat paket...</p></div>
             <p class="sid-muted panel-note">
@@ -323,9 +326,9 @@
                     <input class="admin-input" id="sysKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="tempel API Key di sini">
                 </div>
                 <div class="key-actions">
-                    <button class="sid-btn sm" id="sysKeyAdd" type="button">TAMBAH API KEY</button>
-                    <button class="sid-btn sm" id="sysKeyEdit" type="button" hidden>UBAH API KEY</button>
-                    <button class="sid-btn danger sm" id="sysKeyDelete" type="button" hidden>HAPUS API KEY</button>
+                    <button class="sid-btn sm" id="sysKeyAdd" type="button">TAMBAH</button>
+                    <button class="sid-btn sm" id="sysKeyEdit" type="button" hidden>UBAH</button>
+                    <button class="sid-btn danger sm" id="sysKeyDelete" type="button" hidden>HAPUS</button>
                 </div>
             </div>
             <p class="sid-muted panel-note" id="sysKeyHint">
@@ -340,7 +343,7 @@
             <div class="form-grid">
                 <div class="sid-field"><label for="keyUser">Email pengguna</label><input class="admin-input" id="keyUser" placeholder="pengguna@gmail.com"></div>
                 <div class="sid-field"><label for="keyName">Nama kunci</label><input class="admin-input" id="keyName" placeholder="OBS studio"></div>
-                <div class="form-action"><button class="sid-btn sm" id="keyCreate" type="button">Buat kunci</button></div>
+                <div class="form-action"><button class="sid-btn sm" id="keyCreate" type="button">Buat</button></div>
             </div>
             <div id="newKeyBox" class="key-new" hidden>
                 <p class="sid-muted">Kunci baru (salin sekarang):</p>
@@ -384,9 +387,9 @@
             <textarea id="rejectReason" placeholder="Contoh: Nominal pembayaran tidak sesuai."></textarea>
         </div>
         <div class="modal-actions">
-            <button class="sid-btn ghost sm" id="trxClose" type="button">Tutup</button>
-            <button class="sid-btn danger sm" id="trxReject" type="button">TOLAK PEMBAYARAN</button>
-            <button class="sid-btn ok sm" id="trxConfirm" type="button">KONFIRMASI PEMBAYARAN</button>
+            <button class="sid-btn ghost sm" id="trxClose" type="button">TUTUP</button>
+            <button class="sid-btn danger sm" id="trxReject" type="button">TOLAK</button>
+            <button class="sid-btn ok sm" id="trxConfirm" type="button">KONFIRMASI</button>
         </div>
     </div>
 </div>
@@ -401,8 +404,8 @@
         </div>
         <div class="modal-actions">
             <button class="sid-btn ghost sm" id="userClose" type="button">TUTUP</button>
-            <button class="sid-btn danger sm" id="userToggle" type="button">NONAKTIFKAN AKUN</button>
-            <button class="sid-btn ok sm" id="userApplyPackage" type="button">TERAPKAN PAKET</button>
+            <button class="sid-btn danger sm" id="userToggle" type="button">NONAKTIFKAN</button>
+            <button class="sid-btn ok sm" id="userApplyPackage" type="button">TERAPKAN</button>
         </div>
     </div>
 </div>
@@ -596,7 +599,7 @@
                         ${SID.escapeHtml(item.name)} (${item.days} hari) - ${SID.rupiah(item.price)}${item.active ? '' : ' [NONAKTIF]'}
                     </option>`))
                 .join('');
-            $('userToggle').textContent = currentUser.active === false ? 'AKTIFKAN AKUN' : 'NONAKTIFKAN AKUN';
+            $('userToggle').textContent = currentUser.active === false ? 'AKTIFKAN' : 'NONAKTIFKAN';
             $('userToggle').className = currentUser.active === false ? 'sid-btn ok sm' : 'sid-btn danger sm';
             $('userToggle').disabled = Boolean(currentUser.admin);
             $('userToggle').title = currentUser.admin ? 'Akun administrator tidak bisa dinonaktifkan.' : '';
