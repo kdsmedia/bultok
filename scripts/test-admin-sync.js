@@ -142,6 +142,17 @@ test('panel memakai rincian ringkasan yang dikirim server', () => {
     expectText('missingFields', 'daftar kolom QRIS yang belum terisi');
 });
 
+test('daftar pengguna ringkas dan pengelolaan akun lengkap ada di panel', () => {
+    expectText('usr-avatar', 'avatar inisial di baris pengguna');
+    expectText('>KELOLA</button>', 'tombol kelola per baris');
+    expectText("$('userDelete')", 'tombol hapus akun');
+    expectText("$('userEditToggle')", 'tombol edit akun');
+    expectText("$('userNameInput')", 'kolom nama tampilan');
+    expectText("$('userNoteInput')", 'kolom catatan admin');
+    assert.ok(hasCall('DELETE', '/admin/users/:id'), 'panel harus menghapus lewat DELETE /admin/users/:id');
+    assert.ok(/body:\s*\{\s*nameOverride/.test(PANEL), 'edit akun harus mengirim nameOverride');
+});
+
 test('panel menampilkan seluruh keadaan langganan pengguna', () => {
     expectText('sub.state', 'status langganan');
     expectText('sub.queued', 'antrean paket');

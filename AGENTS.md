@@ -41,6 +41,8 @@ Aturan Firebase ada di `firebase/firestore.rules` dan `firebase/database.rules.j
 
 Panel admin wajib sinkron dengan API: setiap rute `/api/admin/*` harus dipakai panel dengan metode yang sama, dan panel harus membaca semua field yang dikirim server (rincian `statusCounts`, `packages`, `payments.mode/provider/missingFields`, `subscription.state/queued/pending`, `payment.expiresAt`, `subscription.startedAt/endsAt`, `history`, `packages.sort`, `key.length`). Penjaga otomatisnya `scripts/test-admin-sync.js` (`npm test`), yang juga gagal bila panel memakai status atau rute yang tidak ada di server. Transaksi berstatus `PEMBAYARAN_TERDETEKSI` tetap harus bisa difilter dari panel, dan konfirmasi mengirim `note` yang disimpan di `verification.note`.
 
+Pengelolaan akun dari panel: daftar pengguna sengaja ringkas (avatar inisial, nama, email, status, tombol KELOLA) dan seluruh detail baru tampil di modal. Modal itu yang menangani blokir/aktifkan, edit `nameOverride` + `note` (nama tampilan tidak tertimpa saat pengguna login lagi), dan hapus akun. Hapus bersifat lunak: `deletedAt` diset, `active` jadi false, semua sesi pengguna diputus, kunci OBS dicabut, dan transaksi tetap tersimpan untuk pembukuan; akun terhapus hilang dari daftar, detailnya 404, dan login ditolak dengan `ACCOUNT_DELETED`. Akun administrator tidak bisa dinonaktifkan maupun dihapus (`ADMIN_PROTECTED`).
+
 ## Protokol WebSocket
 
 Klien → server: `{type:'connect', username}`, `{type:'sound-ended', soundId}`, `{type:'welcome-get'}`, `{type:'welcome-set', settings}`, `{type:'welcome-preview'}`, `{type:'welcome-reset'}`, `{type:'welcome-reset-stats'}`, `{type:'welcome-test-voice', gender}`, `{type:'welcome-stop-voice'}`, `{type:'speak-ended', id, ok}`.

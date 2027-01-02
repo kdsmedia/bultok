@@ -114,6 +114,24 @@
         table.sid-table td.actions .sid-btn { padding: 8px 12px; font-size: 11.5px; }
         table.sid-table td .cell-note { display: block; margin-top: 4px; font-size: 10.5px; letter-spacing: 0.4px; color: var(--sid-muted); text-transform: uppercase; }
 
+        /* ---------- baris pengguna ringkas ---------- */
+        .usr-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .usr-avatar {
+            flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%;
+            display: grid; place-items: center; font-size: 12.5px; font-weight: 800; color: #04121c;
+            background: linear-gradient(160deg, #9af0ff, var(--sid-accent) 60%, #18b9e6);
+        }
+        .usr-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .usr-name { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+        .usr-mail { font-size: 11.5px; color: var(--sid-muted); overflow-wrap: anywhere; }
+        .usr-sub { font-size: 12.5px; }
+        .usr-sub .usr-mail { display: block; margin-top: 2px; }
+        .sid-btn.danger-ghost {
+            background: transparent; border: 1px solid rgba(255, 107, 107, 0.5); color: #ff9b9b;
+            box-shadow: none;
+        }
+        .sid-btn.danger-ghost:hover { background: rgba(255, 107, 107, 0.12); }
+
         /* ---------- kartu paket ---------- */
         .pkg-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
         .pkg {
@@ -183,6 +201,9 @@
             table.sid-table td.wrap, table.sid-table td.num { min-width: 0; text-align: right; }
             table.sid-table td.actions { justify-content: flex-start; padding-top: 10px; }
             table.sid-table td.actions::before { content: none; }
+            table.sid-table td.usr { display: block; padding-top: 10px; }
+            table.sid-table td.usr::before, table.sid-table td.usr-sub::before { content: none; }
+            table.sid-table td.usr-sub { display: block; text-align: left; }
             table.sid-table td.actions .sid-btn { width: 100%; padding: 10px 12px; font-size: 12px; }
             table.sid-table td { flex-wrap: wrap; }
             table.sid-table td .cell-note { flex: 1 0 100%; text-align: right; margin-top: 2px; }
@@ -287,14 +308,13 @@
             </div>
             <p class="user-count" id="userCount">Memuat jumlah pengguna...</p>
             <div class="table-wrap">
-                <table class="sid-table">
+                <table class="sid-table users">
                     <thead>
                     <tr>
-                        <th>Nama</th><th>Email</th><th>ID</th><th>Terdaftar</th>
-                        <th>Status akun</th><th>Paket</th><th>Masa aktif</th><th class="actions"></th>
+                        <th>Pengguna</th><th>Langganan</th><th class="actions"></th>
                     </tr>
                     </thead>
-                    <tbody id="userBody"><tr><td colspan="8" class="sid-muted empty">Memuat...</td></tr></tbody>
+                    <tbody id="userBody"><tr><td colspan="3" class="sid-muted empty">Memuat...</td></tr></tbody>
                 </table>
             </div>
         </section>
@@ -409,14 +429,25 @@
     <div class="sid-card">
         <h3>Kelola pengguna</h3>
         <div id="userDetail"></div>
+        <div class="sid-field modal-field" id="userEdit" hidden>
+            <label for="userNameInput">Nama tampilan</label>
+            <input class="admin-input" id="userNameInput" maxlength="60"
+                   placeholder="Kosongkan untuk memakai nama dari akun Google">
+            <label for="userNoteInput" style="margin-top: 10px">Catatan admin (internal)</label>
+            <input class="admin-input" id="userNoteInput" maxlength="300"
+                   placeholder="Contoh: pelanggan VIP, minta faktur tiap bulan">
+        </div>
         <div class="sid-field modal-field">
             <label>Tetapkan paket</label>
             <select id="userPackageSelect"></select>
         </div>
         <div class="modal-actions">
             <button class="sid-btn ghost sm" id="userClose" type="button">TUTUP</button>
+            <button class="sid-btn ghost sm" id="userEditToggle" type="button">EDIT</button>
+            <button class="sid-btn ok sm" id="userSaveEdit" type="button" hidden>SIMPAN</button>
+            <button class="sid-btn danger-ghost sm" id="userDelete" type="button">HAPUS</button>
             <button class="sid-btn danger sm" id="userToggle" type="button">NONAKTIFKAN</button>
-            <button class="sid-btn ok sm" id="userApplyPackage" type="button">TERAPKAN</button>
+            <button class="sid-btn ok sm" id="userApplyPackage" type="button">TERAPKAN PAKET</button>
         </div>
     </div>
 </div>
@@ -578,6 +609,15 @@
         $('trxModal').hidden = false;
     }
 
+    function initials(user) {
+        const source = String(user.name || user.email || '?').trim();
+        const parts = source.split(/\s+/).filter(Boolean);
+        const letters = parts.length > 1
+            ? parts[0][0] + parts[parts.length - 1][0]
+            : source.slice(0, 2);
+        return letters.toUpperCase();
+    }
+
     async function loadUsers() {
         const query = $('userSearch').value.trim();
         const data = await SID.api(`/admin/users?q=${encodeURIComponent(query)}`);
@@ -586,23 +626,36 @@
             : `${data.users.length} pengguna terdaftar`;
         $('userBody').innerHTML = data.users.length ? data.users.map((user) => `
             <tr>
-                <td class="wrap" data-label="Nama">${SID.escapeHtml(user.name || '-')}${user.admin ? ' <span class="sid-badge muted">admin</span>' : ''}</td>
-                <td class="wrap" data-label="Email">${SID.escapeHtml(user.email || '-')}</td>
-                <td class="mono" data-label="ID">${SID.escapeHtml(user.id)}</td>
-                <td data-label="Terdaftar">${dateOnly(user.createdAt)}</td>
-                <td data-label="Status akun">${user.active === false
-                    ? '<span class="sid-badge bad">nonaktif</span>'
-                    : '<span class="sid-badge ok">aktif</span>'}</td>
-                <td class="wrap" data-label="Paket">${user.subscription.active ? SID.escapeHtml(user.subscription.package.name) : '-'}</td>
-                <td data-label="Masa aktif">${dateOnly(user.subscription.endsAt)}</td>
-                <td class="actions"><button class="sid-btn ghost sm" data-manage="${SID.escapeHtml(user.id)}">KELOLA PENGGUNA</button></td>
-            </tr>`).join('') : '<tr><td colspan="8" class="sid-muted empty">Belum ada pengguna.</td></tr>';
+                <td class="usr" data-label="Pengguna">
+                    <div class="usr-cell">
+                        <span class="usr-avatar">${SID.escapeHtml(initials(user))}</span>
+                        <div class="usr-meta">
+                            <span class="usr-name">${SID.escapeHtml(user.name || '-')}
+                                ${user.admin ? '<span class="sid-badge muted">admin</span>' : ''}
+                                ${user.active === false ? '<span class="sid-badge bad">diblokir</span>' : ''}
+                            </span>
+                            <span class="usr-mail">${SID.escapeHtml(user.email || '-')}</span>
+                        </div>
+                    </div>
+                </td>
+                <td class="usr-sub" data-label="Langganan">${user.subscription.active
+                    ? `${SID.escapeHtml(user.subscription.package.name)}
+                        <span class="usr-mail">sampai ${dateOnly(user.subscription.endsAt)}</span>`
+                    : '<span class="sid-badge muted">belum berlangganan</span>'}</td>
+                <td class="actions"><button class="sid-btn ghost sm" data-manage="${SID.escapeHtml(user.id)}">KELOLA</button></td>
+            </tr>`).join('') : '<tr><td colspan="3" class="sid-muted empty">Belum ada pengguna.</td></tr>';
         $('userBody').querySelectorAll('[data-manage]').forEach((button) => {
             button.addEventListener('click', () => openUser(button.getAttribute('data-manage')));
         });
     }
 
     // ---------- kelola pengguna ----------
+    function setUserEditMode(on) {
+        $('userEdit').hidden = !on;
+        $('userEditToggle').hidden = on;
+        $('userSaveEdit').hidden = !on;
+    }
+
     async function openUser(id) {
         try {
             const [data, packages] = await Promise.all([
@@ -623,7 +676,10 @@
                 <div class="sid-row"><span>ID pengguna</span><strong class="mono-sm">${SID.escapeHtml(currentUser.id)}</strong></div>
                 <div class="sid-row"><span>Terdaftar</span><strong>${currentUser.createdAt ? SID.dateTime(currentUser.createdAt) : '-'}</strong></div>
                 <div class="sid-row"><span>Login terakhir</span><strong>${currentUser.lastLoginAt ? SID.dateTime(currentUser.lastLoginAt) : '-'}</strong></div>
-                <div class="sid-row"><span>Status akun</span><strong>${currentUser.active === false ? 'Nonaktif' : 'Aktif'}</strong></div>
+                <div class="sid-row"><span>Status akun</span><strong>${currentUser.active === false
+                    ? '<span class="sid-badge bad">diblokir</span>'
+                    : '<span class="sid-badge ok">aktif</span>'}</strong></div>
+                ${currentUser.note ? `<div class="sid-row"><span>Catatan admin</span><strong>${SID.escapeHtml(currentUser.note)}</strong></div>` : ''}
                 <div class="sid-row"><span>Paket aktif</span><strong>${sub.active ? SID.escapeHtml(sub.package.name) : '-'}</strong></div>
                 <div class="sid-row"><span>Mulai berlangganan</span><strong>${sub.startedAt ? SID.dateTime(sub.startedAt) : '-'}</strong></div>
                 <div class="sid-row"><span>Berakhir</span><strong>${sub.endsAt ? SID.dateTime(sub.endsAt) : '-'}</strong></div>
@@ -644,6 +700,11 @@
             $('userToggle').className = currentUser.active === false ? 'sid-btn ok sm' : 'sid-btn danger sm';
             $('userToggle').disabled = Boolean(currentUser.admin);
             $('userToggle').title = currentUser.admin ? 'Akun administrator tidak bisa dinonaktifkan.' : '';
+            $('userDelete').disabled = Boolean(currentUser.admin);
+            $('userDelete').title = currentUser.admin ? 'Akun administrator tidak bisa dihapus.' : '';
+            $('userNameInput').value = currentUser.name || '';
+            $('userNoteInput').value = currentUser.note || '';
+            setUserEditMode(false);
             $('userModal').hidden = false;
         } catch (err) {
             SID.toast(err.message, 'bad');
@@ -946,13 +1007,50 @@
             }
         });
 
+        $('userEditToggle').addEventListener('click', () => {
+            if (!currentUser) return;
+            setUserEditMode(true);
+            $('userNameInput').focus();
+        });
 
+        $('userSaveEdit').addEventListener('click', async () => {
+            if (!currentUser) return;
+            try {
+                const data = await SID.api(`/admin/users/${encodeURIComponent(currentUser.id)}`, {
+                    method: 'PATCH',
+                    body: {
+                        nameOverride: $('userNameInput').value.trim(),
+                        note: $('userNoteInput').value.trim()
+                    }
+                });
+                currentUser = data.user;
+                await openUser(currentUser.id);
+                await loadUsers();
+                SID.toast('Data pengguna disimpan.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
 
-
-
-
-
-
+        $('userDelete').addEventListener('click', async () => {
+            if (!currentUser) return;
+            const email = currentUser.email;
+            if (!window.confirm(`Hapus akun ${email}? Akun tidak bisa login lagi, sesi aktif dan kunci OBS-nya dicabut.`)) {
+                return;
+            }
+            if (!window.confirm(`Konfirmasi terakhir: hapus akun ${email}? Tindakan ini tidak bisa dibatalkan dari panel.`)) {
+                return;
+            }
+            try {
+                await SID.api(`/admin/users/${encodeURIComponent(currentUser.id)}`, { method: 'DELETE' });
+                $('userModal').hidden = true;
+                currentUser = null;
+                await Promise.all([loadUsers(), loadOverview()]);
+                SID.toast('Akun dihapus. Riwayat transaksi tetap tersimpan.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
 
         $('userToggle').addEventListener('click', async () => {
             if (!currentUser) return;

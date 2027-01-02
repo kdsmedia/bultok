@@ -662,6 +662,129 @@ async function main() {
         });
     });
 
+    await test('admin bisa mengubah nama tampilan dan catatan pengguna', async () => {
+        const target = await session.login(PORT, privateKey, {
+            id: 'google-panel-edit',
+            email: 'paneledit@gmail.com',
+            name: 'Nama Google'
+        });
+        const id = target.user.id;
+
+        const patched = await session.api(PORT, `/admin/users/${id}`, {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { nameOverride: 'Nama Panggilan', note: 'pelanggan VIP' }
+        });
+        assert.strictEqual(patched.status, 200);
+        assert.strictEqual(patched.body.user.name, 'Nama Panggilan');
+        assert.strictEqual(patched.body.user.note, 'pelanggan VIP');
+
+        const list = await session.api(PORT, '/admin/users?q=paneledit', { cookie: admin.cookie });
+        assert.strictEqual(list.body.users[0].name, 'Nama Panggilan', 'nama baru tampil di daftar');
+
+        const again = await session.login(PORT, privateKey, {
+            id,
+            email: 'paneledit@gmail.com',
+            name: 'Nama Google'
+        });
+        const me = await session.api(PORT, '/auth/me', { cookie: again.cookie });
+        assert.strictEqual(me.body.user.name, 'Nama Panggilan', 'login ulang tidak menimpa nama dari panel');
+        assert.strictEqual(me.body.user.note, undefined, 'catatan admin tidak dikirim ke pengguna');
+
+        const cleared = await session.api(PORT, `/admin/users/${id}`, {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: { nameOverride: '' }
+        });
+        assert.strictEqual(cleared.body.user.name, 'Nama Google', 'kosongkan nama berarti kembali ke nama Google');
+
+        const empty = await session.api(PORT, `/admin/users/${id}`, {
+            cookie: admin.cookie,
+            method: 'PATCH',
+            body: {}
+        });
+        assert.strictEqual(empty.status, 400);
+
+        const logs = await session.api(PORT, '/admin/logs?limit=200', { cookie: admin.cookie });
+        assert.ok(logs.body.logs.some((item) => item.action === 'UBAH_PENGGUNA'), 'perubahan profil tercatat di log');
+    });
+
+    await test('admin bisa menghapus akun: sesi putus, kunci dicabut, transaksi tetap', async () => {
+        const victim = await session.login(PORT, privateKey, {
+            id: 'google-panel-hapus',
+            email: 'panelhapus@gmail.com',
+            name: 'Panel Hapus'
+        });
+        const id = victim.user.id;
+        const purchase = await session.api(PORT, '/transactions', {
+            cookie: victim.cookie,
+            body: { packageId: 'PKG-P7' }
+        });
+        assert.strictEqual(purchase.status, 201);
+        const key = await session.api(PORT, '/admin/api-keys', {
+            cookie: admin.cookie,
+            body: { uid: id, name: 'OBS hapus' }
+        });
+        assert.strictEqual(key.status, 201);
+
+        const removed = await session.api(PORT, `/admin/users/${id}`, {
+            cookie: admin.cookie,
+            method: 'DELETE'
+        });
+        assert.strictEqual(removed.status, 200);
+        assert.strictEqual(removed.body.ok, true);
+        assert.strictEqual(removed.body.revokedKeys, 1, 'kunci OBS pengguna dicabut');
+
+        const list = await session.api(PORT, '/admin/users?q=panelhapus', { cookie: admin.cookie });
+        assert.strictEqual(list.body.users.length, 0, 'akun terhapus tidak tampil di daftar');
+
+        const detail = await session.api(PORT, `/admin/users/${id}`, { cookie: admin.cookie });
+        assert.strictEqual(detail.status, 404);
+
+        const sessionCheck = await session.api(PORT, '/auth/me', { cookie: victim.cookie });
+        assert.strictEqual(sessionCheck.status, 401, 'sesi lama langsung diputus saat akun dihapus');
+        assert.strictEqual(sessionCheck.body.code, 'AUTH_REQUIRED');
+
+        const relogin = await session.api(PORT, '/auth/google', {
+            body: { idToken: session.makeIdToken(privateKey, { sub: id, email: 'panelhapus@gmail.com', name: 'Panel Hapus' }) }
+        });
+        assert.strictEqual(relogin.status, 403, 'akun terhapus tidak bisa login lagi');
+        assert.strictEqual(relogin.body.code, 'ACCOUNT_DELETED');
+
+        const revokedKey = await fetch(`http://127.0.0.1:${PORT}/api/auth/me`, {
+            headers: { authorization: `Bearer ${key.body.key}` }
+        });
+        assert.strictEqual(revokedKey.status, 401, 'kunci OBS yang dicabut tidak berlaku');
+
+        const trx = await session.api(PORT, `/admin/transactions/${purchase.body.transaction.id}`, {
+            cookie: admin.cookie
+        });
+        assert.strictEqual(trx.status, 200, 'riwayat transaksi tetap tersimpan untuk pembukuan');
+
+        const logs = await session.api(PORT, '/admin/logs?limit=200', { cookie: admin.cookie });
+        assert.ok(logs.body.logs.some((item) => item.action === 'HAPUS_PENGGUNA'));
+    });
+
+    await test('akun administrator tidak bisa dihapus dan non-admin ditolak', async () => {
+        const list = await session.api(PORT, '/admin/users', { cookie: admin.cookie });
+        const adminRow = list.body.users.find((item) => item.email === session.ADMIN.email);
+        const protectedUser = await session.api(PORT, `/admin/users/${adminRow.id}`, {
+            cookie: admin.cookie,
+            method: 'DELETE'
+        });
+        assert.strictEqual(protectedUser.status, 409);
+        assert.strictEqual(protectedUser.body.code, 'ADMIN_PROTECTED');
+
+        const target = list.body.users.find((item) => item.email === 'paneluser@gmail.com');
+        const denied = await session.api(PORT, `/admin/users/${target.id}`, {
+            cookie: user.cookie,
+            method: 'DELETE'
+        });
+        assert.strictEqual(denied.status, 403);
+        const still = await session.api(PORT, '/admin/users?q=paneluser', { cookie: admin.cookie });
+        assert.strictEqual(still.body.users.length, 1, 'penolakan tidak boleh menghapus akun');
+    });
+
     await test('perubahan tetap tersimpan setelah data dibaca ulang dari berkas', async () => {
         const db = require('../lib/db');
         const stored = db.getPackage('PKG-P30');
