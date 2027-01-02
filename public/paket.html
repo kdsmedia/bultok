@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>BULTOK - Paket & Pembelian</title>
+    <link rel="stylesheet" href="/app/ui.css">
+    <style>
+        .topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+        .who { display: flex; align-items: center; gap: 12px; }
+        .who img, .who .initial { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: linear-gradient(145deg, #1b2436, #0b1220); display: grid; place-items: center; font-weight: 800; color: var(--sid-accent); }
+        .who .name { font-weight: 700; font-size: 14px; }
+        .who .email { font-size: 12px; color: var(--sid-muted); }
+        .two { display: grid; gap: 18px; grid-template-columns: 1.1fr 0.9fr; align-items: start; }
+        @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+        .pay-wrap { display: grid; gap: 16px; grid-template-columns: 220px 1fr; align-items: start; }
+        @media (max-width: 620px) { .pay-wrap { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body class="sid">
+<div class="sid-wrap">
+    <div class="topbar">
+        <div class="sid-brand" style="margin:0">
+            <div class="sid-logo">B</div>
+            <div>
+                <h1>BULTOK</h1>
+                <p>Paket berlangganan &amp; riwayat pembelian</p>
+            </div>
+        </div>
+        <div class="who" id="who">
+            <div class="initial">?</div>
+            <div>
+                <div class="name">Memuat...</div>
+                <div class="email"></div>
+            </div>
+            <button class="sid-btn ghost sm" id="logout" type="button">Keluar</button>
+        </div>
+    </div>
+
+    <div id="sidToast" class="sid-alert" hidden></div>
+
+    <div class="two">
+        <div>
+            <div class="sid-card" id="subscriptionCard">
+                <h3>Paket saya</h3>
+                <p class="sid-muted">Memuat status langganan...</p>
+            </div>
+
+            <div class="sid-card">
+                <h3>Pilih paket berlangganan</h3>
+                <p class="sid-muted" style="margin-top:-4px">
+                    Harga dan durasi diambil langsung dari database administrator.
+                    Paket yang dinonaktifkan admin tidak ditawarkan.
+                </p>
+                <div class="sid-grid" id="packages" style="margin-top:12px">
+                    <p class="sid-muted">Memuat paket...</p>
+                </div>
+            </div>
+
+            <div class="sid-card" id="paymentCard" hidden>
+                <h3>Pembayaran QRIS</h3>
+                <div class="pay-wrap">
+                    <div class="sid-qr" id="qrBox"></div>
+                    <div>
+                        <div class="sid-row"><span>Paket</span><strong id="payPackage">-</strong></div>
+                        <div class="sid-row"><span>Durasi</span><strong id="payDays">-</strong></div>
+                        <div class="sid-row"><span>Harga</span><strong id="payPrice">-</strong></div>
+                        <div class="sid-row"><span>ID transaksi</span><strong id="payTrx">-</strong></div>
+                        <div class="sid-row"><span>Status</span><strong id="payStatus">-</strong></div>
+                        <div class="sid-row"><span>Batas bayar</span><strong id="payDeadline">-</strong></div>
+                        <p class="sid-muted" style="margin-top:12px">
+                            Silakan lakukan pembayaran sesuai nominal yang tertera. Paket akan aktif setelah
+                            pembayaran diperiksa dan dikonfirmasi oleh administrator.
+                        </p>
+                        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+                            <button class="sid-btn ghost sm" id="refreshPayment" type="button">Periksa status</button>
+                            <button class="sid-btn ghost sm" id="cancelPayment" type="button">Batalkan transaksi</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="sid-card">
+                <h3>Kunci koneksi OBS</h3>
+                <p class="sid-muted" style="margin-top:-4px">
+                    OBS Browser Source tidak bisa membuka jendela login Google. Buat kunci di sini, lalu
+                    pasang URL overlay dengan kunci tersebut.
+                </p>
+                <div style="margin-top:12px">
+                    <button class="sid-btn sm" id="createKey" type="button">Buat kunci baru</button>
+                </div>
+                <div id="newKey" hidden style="margin-top:12px">
+                    <p class="sid-muted">Salin sekarang, kunci hanya ditampilkan sekali:</p>
+                    <div class="sid-key" id="newKeyValue"></div>
+                    <div class="sid-key" id="newKeyUrl" style="margin-top:8px"></div>
+                </div>
+                <div id="keys" style="margin-top:14px"></div>
+            </div>
+
+            <div class="sid-card">
+                <h3>Riwayat pembelian</h3>
+                <div class="sid-scroll">
+                    <table class="sid-table">
+                        <thead>
+                        <tr><th>ID</th><th>Paket</th><th>Harga</th><th>Tanggal</th><th>Status</th><th></th></tr>
+                        </thead>
+                        <tbody id="history">
+                        <tr><td colspan="6" class="sid-muted">Belum ada transaksi.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="sid-footer">
+        Semua transaksi tersimpan permanen. Paket aktif hanya setelah konfirmasi administrator.
+    </div>
+</div>
+
+<div class="sid-modal" id="detailModal" hidden>
+    <div class="sid-card">
+        <h3>Detail transaksi</h3>
+        <div id="detailBody"></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+            <button class="sid-btn ghost sm" id="closeDetail" type="button">Tutup</button>
+        </div>
+    </div>
+</div>
+
+<script src="/app/client.js"></script>
+<script>
+(() => {
+    let currentUser = null;
+    let activeTransactionId = null;
+    let pollTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function renderWho(user) {
+        const box = $('who');
+        const avatar = user.photo
+            ? `<img src="${SID.escapeHtml(user.photo)}" alt="">`
+            : `<div class="initial">${SID.escapeHtml((user.name || user.email || '?').slice(0, 1).toUpperCase())}</div>`;
+        box.innerHTML = `
+            ${avatar}
+            <div>
+                <div class="name">${SID.escapeHtml(user.name || 'Pengguna BULTOK')}</div>
+                <div class="email">${SID.escapeHtml(user.email)}</div>
+            </div>
+            <button class="sid-btn ghost sm" id="logout" type="button">Keluar</button>`;
+        $('logout').addEventListener('click', () => SID.logout());
+    }
+
+    function renderSubscription(status) {
+        const card = $('subscriptionCard');
+        const rows = [];
+        if (status.state === 'AKTIF') {
+            rows.push(`<div class="sid-row"><span>Status</span><strong>${SID.badge('AKTIF')}</strong></div>`);
+            rows.push(`<div class="sid-row"><span>Paket</span><strong>${SID.escapeHtml(status.package.name)}</strong></div>`);
+            rows.push(`<div class="sid-row"><span>Harga pembelian</span><strong>${SID.rupiah(status.package.price)}</strong></div>`);
+            rows.push(`<div class="sid-row"><span>Mulai</span><strong>${SID.dateTime(status.startedAt)}</strong></div>`);
+            rows.push(`<div class="sid-row"><span>Berakhir</span><strong>${SID.dateTime(status.endsAt)}</strong></div>`);
+            rows.push(`<div class="sid-row"><span>Sisa masa aktif</span><strong>${status.remainingDays} hari</strong></div>`);
+            if (status.queued) {
+                rows.push(`<div class="sid-row"><span>Paket berikutnya</span><strong>${SID.escapeHtml(status.queued.packageName)} (mulai ${SID.dateTime(status.queued.subscription.startedAt)})</strong></div>`);
+            }
+        } else {
+            const explain = {
+                BELUM_BERLANGGANAN: 'Anda belum pernah membeli paket. Pilih paket di bawah untuk mulai berlangganan.',
+                KEDALUWARSA: 'Masa aktif paket sudah berakhir. Akses fitur utama dihentikan sampai paket baru aktif.',
+                MENUNGGU_KONFIRMASI: 'Pembayaran Anda sedang menunggu konfirmasi administrator. Paket belum aktif.',
+                DITOLAK: 'Pembayaran terakhir ditolak administrator. Silakan lakukan pembelian ulang.',
+                TRANSAKSI_KEDALUWARSA: 'Transaksi terakhir kedaluwarsa sebelum dibayar. Silakan lakukan pembelian ulang.'
+            }[status.state] || 'Status langganan tidak diketahui.';
+            rows.push(`<div class="sid-row"><span>Status</span><strong>${SID.badge(status.state)}</strong></div>`);
+            rows.push(`<p class="sid-muted" style="margin:12px 0 0">${SID.escapeHtml(explain)}</p>`);
+            if (status.pending) {
+                rows.push(`<div class="sid-row"><span>Transaksi tertunda</span><strong>${SID.escapeHtml(status.pending.id)}</strong></div>`);
+                rows.push(`<div class="sid-row"><span>Paket</span><strong>${SID.escapeHtml(status.pending.packageName)}</strong></div>`);
+            }
+            if (status.lastTransaction && status.lastTransaction.rejectionReason) {
+                rows.push(`<div class="sid-row"><span>Alasan penolakan</span><strong>${SID.escapeHtml(status.lastTransaction.rejectionReason)}</strong></div>`);
+            }
+        }
+        card.innerHTML = `<h3>Paket saya</h3>${rows.join('')}`;
+    }
+
+    function renderPackages(packages) {
+        const box = $('packages');
+        if (!packages.length) {
+            box.innerHTML = '<p class="sid-muted">Belum ada paket yang dijual.</p>';
+            return;
+        }
+        box.innerHTML = packages.map((item) => `
+            <div class="sid-package" data-off="${item.active ? 0 : 1}">
+                <span class="tag">${item.active ? 'TERSEDIA' : 'OFF'}</span>
+                <div class="name">${SID.escapeHtml(item.name)}</div>
+                <div class="days">${item.days}<small>hari</small></div>
+                <div class="price">${SID.rupiah(item.price)}</div>
+                <button class="sid-btn sm" data-buy="${SID.escapeHtml(item.id)}" ${item.active ? '' : 'disabled'}>
+                    BELI SEKARANG
+                </button>
+            </div>`).join('');
+        box.querySelectorAll('[data-buy]').forEach((button) => {
+            button.addEventListener('click', () => buy(button.getAttribute('data-buy'), button));
+        });
+    }
+
+    function renderPayment(transaction, payments) {
+        $('paymentCard').hidden = false;
+        activeTransactionId = transaction.id;
+        $('payPackage').textContent = transaction.packageName;
+        $('payDays').textContent = `${transaction.packageDays} hari`;
+        $('payPrice').textContent = SID.rupiah(transaction.amount);
+        $('payTrx').textContent = transaction.id;
+        $('payStatus').innerHTML = SID.badge(transaction.status);
+        $('payDeadline').textContent = transaction.payment && transaction.payment.expiresAt
+            ? SID.dateTime(transaction.payment.expiresAt)
+            : '-';
+
+        const qr = $('qrBox');
+        const payment = transaction.payment || {};
+        if (payment.qrImageUrl) {
+            qr.innerHTML = `<img src="${SID.escapeHtml(payment.qrImageUrl)}" alt="QRIS">`;
+        } else if (payment.qrString) {
+            qr.innerHTML = `<div class="pending" style="word-break:break-all">${SID.escapeHtml(payment.qrString)}</div>`;
+        } else {
+            const note = (payments && payments.configured === false)
+                ? 'QRIS dinamis belum tersambung. Transaksi sudah tercatat dan menunggu pemeriksaan administrator.'
+                : (payment.note || 'Menunggu QRIS dari penyedia pembayaran.');
+            qr.innerHTML = `<div class="pending">${SID.escapeHtml(note)}</div>`;
+        }
+
+        const cancellable = transaction.status === 'MENUNGGU_PEMBAYARAN';
+        $('cancelPayment').disabled = !cancellable;
+    }
+
+    function startPolling() {
+        clearInterval(pollTimer);
+        pollTimer = setInterval(async () => {
+            if (!activeTransactionId) {
+                return;
+            }
+            try {
+                const result = await SID.api(`/transactions/${activeTransactionId}`);
+                renderPayment(result.transaction, null);
+                if (result.transaction.status !== 'MENUNGGU_PEMBAYARAN'
+                    && result.transaction.status !== 'MENUNGGU_KONFIRMASI') {
+                    clearInterval(pollTimer);
+                    await refreshSubscription();
+                    await loadHistory();
+                }
+            } catch (err) {
+                clearInterval(pollTimer);
+            }
+        }, 7000);
+    }
+
+    async function buy(packageId, button) {
+        button.disabled = true;
+        try {
+            const result = await SID.api('/transactions', { body: { packageId } });
+            renderPayment(result.transaction, result.payments);
+            startPolling();
+            await loadHistory();
+            $('paymentCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            SID.toast('Transaksi dibuat. Ikuti instruksi pembayaran.', 'info');
+        } catch (err) {
+            SID.toast(err.message, 'bad');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function refreshSubscription() {
+        const result = await SID.api('/subscription');
+        renderSubscription(result.subscription);
+        currentUser = currentUser;
+    }
+
+    async function loadHistory() {
+        const result = await SID.api('/transactions');
+        const body = $('history');
+        if (!result.transactions.length) {
+            body.innerHTML = '<tr><td colspan="6" class="sid-muted">Belum ada transaksi.</td></tr>';
+            return;
+        }
+        body.innerHTML = result.transactions.map((item) => `
+            <tr>
+                <td>${SID.escapeHtml(item.id)}</td>
+                <td>${SID.escapeHtml(item.packageName)}</td>
+                <td>${SID.rupiah(item.amount)}</td>
+                <td>${SID.dateOnly(item.createdAt)}</td>
+                <td>${SID.badge(item.status)}</td>
+                <td><button class="sid-btn ghost sm" data-detail="${SID.escapeHtml(item.id)}">DETAIL</button></td>
+            </tr>`).join('');
+        body.querySelectorAll('[data-detail]').forEach((button) => {
+            button.addEventListener('click', () => showDetail(button.getAttribute('data-detail')));
+        });
+    }
+
+    async function showDetail(id) {
+        try {
+            const result = await SID.api(`/transactions/${id}`);
+            const item = result.transaction;
+            $('detailBody').innerHTML = `
+                <div class="sid-row"><span>ID transaksi</span><strong>${SID.escapeHtml(item.id)}</strong></div>
+                <div class="sid-row"><span>Paket</span><strong>${SID.escapeHtml(item.packageName)} (${item.packageDays} hari)</strong></div>
+                <div class="sid-row"><span>Harga</span><strong>${SID.rupiah(item.amount)}</strong></div>
+                <div class="sid-row"><span>Metode</span><strong>${SID.escapeHtml(item.method)}</strong></div>
+                <div class="sid-row"><span>Dibuat</span><strong>${SID.dateTime(item.createdAt)}</strong></div>
+                <div class="sid-row"><span>Status</span><strong>${SID.badge(item.status)}</strong></div>
+                <div class="sid-row"><span>Referensi pembayaran</span><strong>${SID.escapeHtml(item.payment && item.payment.referenceId || '-')}</strong></div>
+                <div class="sid-row"><span>Dikonfirmasi</span><strong>${item.verification.checkedAt ? SID.dateTime(item.verification.checkedAt) : '-'}</strong></div>
+                <div class="sid-row"><span>Catatan admin</span><strong>${SID.escapeHtml(item.verification.note || '-')}</strong></div>
+                ${item.subscription ? `<div class="sid-row"><span>Masa aktif</span><strong>${SID.dateTime(item.subscription.startedAt)} - ${SID.dateTime(item.subscription.endsAt)}</strong></div>` : ''}
+            `;
+            $('detailModal').hidden = false;
+        } catch (err) {
+            SID.toast(err.message, 'bad');
+        }
+    }
+
+    async function loadKeys() {
+        const result = await SID.api('/keys');
+        const box = $('keys');
+        const active = result.keys.filter((key) => !key.revokedAt);
+        box.innerHTML = active.length
+            ? active.map((key) => `
+                <div class="sid-row">
+                    <span>${SID.escapeHtml(key.name)} <code>${SID.escapeHtml(key.prefix)}…</code></span>
+                    <span>
+                        <button class="sid-btn ghost sm" data-revoke="${SID.escapeHtml(key.id)}">Cabut</button>
+                    </span>
+                </div>`).join('')
+            : '<p class="sid-muted">Belum ada kunci aktif.</p>';
+        box.querySelectorAll('[data-revoke]').forEach((button) => {
+            button.addEventListener('click', async () => {
+                try {
+                    await SID.api(`/keys/${button.getAttribute('data-revoke')}`, { method: 'DELETE' });
+                    await loadKeys();
+                    $('newKey').hidden = true;
+                    SID.toast('Kunci dicabut.', 'ok');
+                } catch (err) {
+                    SID.toast(err.message, 'bad');
+                }
+            });
+        });
+    }
+
+    async function boot() {
+        const session = await SID.requireUser();
+        if (!session) {
+            return;
+        }
+        currentUser = session.user;
+        renderWho(session.user);
+        renderSubscription(session.subscription);
+
+        const config = await SID.api('/public-config');
+        const packages = await SID.api('/packages');
+        renderPackages(packages.packages);
+
+        if (!config.payments.configured) {
+            const alert = document.createElement('div');
+            alert.className = 'sid-alert warn';
+            alert.textContent = config.payments.note;
+            $('packages').closest('.sid-card').prepend(alert);
+        }
+
+        await loadHistory();
+        await loadKeys();
+
+        $('createKey').addEventListener('click', async () => {
+            try {
+                const result = await SID.api('/keys', { body: { name: 'Kunci OBS' } });
+                $('newKey').hidden = false;
+                $('newKeyValue').textContent = result.key;
+                $('newKeyUrl').textContent = `${window.location.origin}/?key=${result.key}`;
+                await loadKeys();
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('refreshPayment').addEventListener('click', async () => {
+            if (!activeTransactionId) {
+                return;
+            }
+            const result = await SID.api(`/transactions/${activeTransactionId}`);
+            renderPayment(result.transaction, null);
+            SID.toast('Status diperbarui.', 'info');
+        });
+
+        $('cancelPayment').addEventListener('click', async () => {
+            if (!activeTransactionId) {
+                return;
+            }
+            try {
+                await SID.api(`/transactions/${activeTransactionId}/cancel`, { body: {} });
+                await loadHistory();
+                await refreshSubscription();
+                $('paymentCard').hidden = true;
+                SID.toast('Transaksi dibatalkan.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('closeDetail').addEventListener('click', () => {
+            $('detailModal').hidden = true;
+        });
+        $('detailModal').addEventListener('click', (event) => {
+            if (event.target === $('detailModal')) {
+                $('detailModal').hidden = true;
+            }
+        });
+
+        // Tampilkan transaksi yang masih berjalan supaya pengguna bisa lanjut membayar.
+        const pending = session.subscription.pending;
+        if (pending) {
+            const result = await SID.api(`/transactions/${pending.id}`);
+            renderPayment(result.transaction, config.payments);
+            startPolling();
+        }
+    }
+
+    boot().catch((err) => SID.toast(err.message, 'bad'));
+})();
+</script>
+</body>
+</html>

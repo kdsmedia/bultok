@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>BULTOK - Login Google</title>
+    <link rel="stylesheet" href="/app/ui.css">
+    <style>
+        .hero { display: grid; gap: 18px; grid-template-columns: 1.15fr 0.85fr; align-items: center; }
+        .hero h2 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.4px; }
+        .hero h2 span { background: linear-gradient(120deg, #9af0ff, var(--sid-accent) 45%, var(--sid-accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .hero ul { margin: 14px 0 0; padding-left: 18px; color: var(--sid-muted); font-size: 13.5px; line-height: 1.9; }
+        .login-box { text-align: center; }
+        .login-box .avatar-note { margin-top: 14px; }
+        @media (max-width: 780px) { .hero { grid-template-columns: 1fr; } .hero h2 { font-size: 24px; } }
+    </style>
+</head>
+<body class="sid">
+<div class="sid-wrap">
+    <div class="sid-brand">
+        <div class="sid-logo">B</div>
+        <div>
+            <h1>BULTOK</h1>
+            <p>Overlay live TikTok - konektor hadiah, sambutan otomatis, dan musik</p>
+        </div>
+    </div>
+
+    <div id="sidToast" class="sid-alert" hidden></div>
+
+    <div class="sid-card hero">
+        <div>
+            <h2>Masuk untuk memakai <span>BULTOK</span></h2>
+            <p class="sid-muted">
+                Seluruh pengguna wajib login dengan akun Google. Setelah masuk, sistem memeriksa masa aktif
+                paket Anda sebelum fitur utama aplikasi bisa dijalankan.
+            </p>
+            <ul>
+                <li>Login Google resmi, identitas diverifikasi di server.</li>
+                <li>Paket aktif wajib dikonfirmasi administrator.</li>
+                <li>Satu akun Google untuk satu langganan.</li>
+            </ul>
+        </div>
+        <div class="sid-card login-box" style="margin:0">
+            <h3>Langkah 1</h3>
+            <h2>LOGIN DENGAN GOOGLE</h2>
+            <p class="sid-muted">Pilih akun Google Anda untuk melanjutkan.</p>
+            <button id="googleLogin" class="sid-btn sid-google" type="button">
+                <svg viewBox="0 0 48 48" aria-hidden="true">
+                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                </svg>
+                LOGIN DENGAN GOOGLE
+            </button>
+            <p class="sid-muted avatar-note" id="loginHint">
+                Login dibuka di jendela Google. Aktifkan popup bila browser memblokirnya.
+            </p>
+            <p class="sid-muted" id="sessionInfo" hidden></p>
+        </div>
+    </div>
+
+    <div class="sid-footer">
+        Butuh bantuan? Hubungi administrator BULTOK.
+    </div>
+</div>
+
+<script src="/app/client.js"></script>
+<script type="module">
+    const button = document.getElementById('googleLogin');
+    const hint = document.getElementById('loginHint');
+
+    // Kalau sesi masih berlaku, langsung ke halaman paket.
+    SID.me().then((session) => {
+        if (session) {
+            window.location.replace('/paket.html');
+        }
+    }).catch(() => {});
+
+    function fail(message) {
+        hint.textContent = message;
+        SID.toast(message, 'bad');
+    }
+
+    async function startLogin() {
+        button.disabled = true;
+        hint.textContent = 'Menghubungkan ke Google...';
+        try {
+            const config = await SID.api('/public-config');
+            const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js');
+            const { getAuth, GoogleAuthProvider, signInWithPopup } = await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js');
+
+            const app = initializeApp(config.firebase);
+            const auth = getAuth(app);
+            auth.useDeviceLanguage();
+
+            const provider = new GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
+
+            const credential = await signInWithPopup(auth, provider);
+            const idToken = await credential.user.getIdToken();
+            await SID.api('/auth/google', { body: { idToken } });
+            window.location.replace('/paket.html');
+        } catch (err) {
+            const code = err && err.code ? err.code : '';
+            if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user') {
+                fail('Jendela Google diblokir atau ditutup. Izinkan popup lalu coba lagi.');
+            } else if (code === 'auth/unauthorized-domain') {
+                fail('Domain ini belum diizinkan di Firebase Authentication (Authorized domains).');
+            } else if (code === 'auth/operation-not-allowed') {
+                fail('Provider Google belum diaktifkan di Firebase Authentication.');
+            } else {
+                fail((err && err.message) || 'Login Google gagal.');
+            }
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    button.addEventListener('click', startLogin);
+</script>
+</body>
+</html>

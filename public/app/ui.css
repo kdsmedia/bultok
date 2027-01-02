@@ -1,0 +1,181 @@
+/* Gaya bersama halaman akun BULTOK (login, paket, admin). */
+:root {
+    --sid-bg: #070b14;
+    --sid-panel: rgba(17, 24, 39, 0.92);
+    --sid-panel-2: rgba(10, 15, 26, 0.94);
+    --sid-line: rgba(120, 170, 255, 0.18);
+    --sid-text: #eaf2ff;
+    --sid-muted: #93a7c4;
+    --sid-accent: #35d6ff;
+    --sid-accent-2: #7c5cff;
+    --sid-gold: #ffcf70;
+    --sid-ok: #3ddc97;
+    --sid-warn: #ffb35c;
+    --sid-bad: #ff6b6b;
+    --sid-radius: 18px;
+}
+
+* { box-sizing: border-box; }
+
+body.sid {
+    margin: 0;
+    min-height: 100vh;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: var(--sid-text);
+    background:
+        radial-gradient(1200px 600px at 50% -10%, rgba(53, 214, 255, 0.14), transparent 60%),
+        radial-gradient(900px 500px at 100% 100%, rgba(124, 92, 255, 0.14), transparent 60%),
+        var(--sid-bg);
+    padding: 28px 18px 64px;
+}
+
+.sid-wrap { max-width: 1100px; margin: 0 auto; }
+.sid-narrow { max-width: 720px; margin: 0 auto; }
+
+.sid-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.sid-logo {
+    width: 46px; height: 46px; border-radius: 14px;
+    display: grid; place-items: center;
+    font-weight: 900; letter-spacing: 0.5px; color: #04121c;
+    background: linear-gradient(145deg, var(--sid-accent), #9af0ff 45%, var(--sid-accent-2));
+    box-shadow: 0 10px 24px -12px rgba(53, 214, 255, 0.8);
+}
+.sid-brand h1 { font-size: 22px; margin: 0; letter-spacing: 1px; }
+.sid-brand p { margin: 2px 0 0; font-size: 12px; color: var(--sid-muted); letter-spacing: 0.4px; }
+
+.sid-card {
+    background: linear-gradient(180deg, var(--sid-panel), var(--sid-panel-2));
+    border: 1px solid var(--sid-line);
+    border-radius: var(--sid-radius);
+    padding: 22px;
+    box-shadow: 0 24px 60px -40px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    margin-bottom: 18px;
+}
+
+.sid-card h2 { margin: 0 0 6px; font-size: 17px; letter-spacing: 0.3px; }
+.sid-card h3 { margin: 0 0 10px; font-size: 14px; color: var(--sid-muted); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+.sid-muted { color: var(--sid-muted); font-size: 13px; line-height: 1.6; }
+
+.sid-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+    border: 0; cursor: pointer; font-weight: 700; font-size: 14px;
+    padding: 12px 18px; border-radius: 12px; color: #04121c;
+    background: linear-gradient(160deg, #9af0ff, var(--sid-accent) 45%, #18b9e6);
+    box-shadow: 0 12px 26px -14px rgba(53, 214, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    transition: transform 0.15s ease, filter 0.15s ease;
+}
+.sid-btn:hover { transform: translateY(-1px); filter: brightness(1.05); }
+.sid-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+.sid-btn.ghost {
+    background: rgba(255, 255, 255, 0.06); color: var(--sid-text);
+    border: 1px solid var(--sid-line); box-shadow: none;
+}
+.sid-btn.danger {
+    background: linear-gradient(160deg, #ff9a9a, var(--sid-bad));
+    color: #2a0505;
+    box-shadow: 0 12px 26px -16px rgba(255, 107, 107, 0.9);
+}
+.sid-btn.ok {
+    background: linear-gradient(160deg, #9dffd4, var(--sid-ok));
+    color: #04241a;
+    box-shadow: 0 12px 26px -16px rgba(61, 220, 151, 0.9);
+}
+.sid-btn.sm { padding: 8px 12px; font-size: 12.5px; border-radius: 10px; }
+
+.sid-google {
+    background: #ffffff; color: #1f2937;
+    box-shadow: 0 14px 30px -18px rgba(255, 255, 255, 0.6), inset 0 1px 0 rgba(0, 0, 0, 0.04);
+    padding: 14px 22px; font-size: 15px;
+}
+.sid-google svg { width: 20px; height: 20px; }
+
+.sid-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+
+.sid-package {
+    position: relative;
+    border: 1px solid var(--sid-line);
+    border-radius: 16px;
+    padding: 20px;
+    background: radial-gradient(600px 200px at 20% -20%, rgba(53, 214, 255, 0.16), transparent 60%),
+        linear-gradient(180deg, rgba(19, 27, 44, 0.96), rgba(9, 13, 22, 0.98));
+    display: flex; flex-direction: column; gap: 12px;
+}
+.sid-package[data-off='1'] { opacity: 0.5; }
+.sid-package .tag {
+    position: absolute; top: 14px; right: 14px;
+    font-size: 10.5px; letter-spacing: 1px; text-transform: uppercase;
+    padding: 4px 8px; border-radius: 999px;
+    border: 1px solid var(--sid-line); color: var(--sid-muted);
+}
+.sid-package .name { font-size: 15px; font-weight: 700; letter-spacing: 0.4px; }
+.sid-package .days { font-size: 30px; font-weight: 900; color: var(--sid-accent); }
+.sid-package .days small { font-size: 12px; font-weight: 600; color: var(--sid-muted); margin-left: 4px; }
+.sid-package .price { font-size: 20px; font-weight: 800; color: var(--sid-gold); }
+
+.sid-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.07); font-size: 13.5px; }
+.sid-row:last-child { border-bottom: 0; }
+.sid-row span:first-child { color: var(--sid-muted); }
+.sid-row strong { font-weight: 700; text-align: right; }
+
+.sid-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.6px; text-transform: uppercase; }
+.sid-badge.ok { background: rgba(61, 220, 151, 0.14); color: var(--sid-ok); border: 1px solid rgba(61, 220, 151, 0.35); }
+.sid-badge.warn { background: rgba(255, 179, 92, 0.14); color: var(--sid-warn); border: 1px solid rgba(255, 179, 92, 0.35); }
+.sid-badge.bad { background: rgba(255, 107, 107, 0.14); color: var(--sid-bad); border: 1px solid rgba(255, 107, 107, 0.35); }
+.sid-badge.muted { background: rgba(255, 255, 255, 0.06); color: var(--sid-muted); border: 1px solid var(--sid-line); }
+
+.sid-qr {
+    display: grid; place-items: center; gap: 10px;
+    background: #fff; border-radius: 16px; padding: 16px; color: #0f172a;
+}
+.sid-qr img { width: 220px; height: 220px; image-rendering: pixelated; }
+.sid-qr canvas { width: 220px; height: 220px; }
+.sid-qr .pending { font-size: 12.5px; text-align: center; color: #475569; line-height: 1.5; max-width: 260px; }
+
+table.sid-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.sid-table th, table.sid-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); white-space: nowrap; }
+table.sid-table th { color: var(--sid-muted); font-size: 11px; letter-spacing: 0.8px; text-transform: uppercase; }
+table.sid-table tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+.sid-scroll { overflow-x: auto; }
+
+.sid-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.sid-field label { font-size: 12px; color: var(--sid-muted); letter-spacing: 0.4px; }
+.sid-field input, .sid-field select, .sid-field textarea {
+    background: rgba(6, 10, 18, 0.9);
+    border: 1px solid var(--sid-line);
+    border-radius: 10px;
+    color: var(--sid-text);
+    padding: 10px 12px;
+    font-size: 13.5px;
+    font-family: inherit;
+}
+.sid-field textarea { min-height: 76px; resize: vertical; }
+
+.sid-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.sid-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.sid-tab {
+    border: 1px solid var(--sid-line); background: rgba(255, 255, 255, 0.04);
+    color: var(--sid-muted); padding: 9px 14px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 700; cursor: pointer; letter-spacing: 0.4px;
+}
+.sid-tab.active { color: #04121c; background: linear-gradient(160deg, #9af0ff, var(--sid-accent)); border-color: transparent; }
+
+.sid-alert { border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.55; margin-bottom: 14px; }
+.sid-alert.info { background: rgba(53, 214, 255, 0.1); border: 1px solid rgba(53, 214, 255, 0.3); }
+.sid-alert.warn { background: rgba(255, 179, 92, 0.1); border: 1px solid rgba(255, 179, 92, 0.32); }
+.sid-alert.bad { background: rgba(255, 107, 107, 0.1); border: 1px solid rgba(255, 107, 107, 0.32); }
+.sid-alert.ok { background: rgba(61, 220, 151, 0.1); border: 1px solid rgba(61, 220, 151, 0.32); }
+
+.sid-modal { position: fixed; inset: 0; background: rgba(3, 6, 12, 0.72); display: grid; place-items: center; padding: 20px; z-index: 50; }
+.sid-modal[hidden] { display: none; }
+.sid-modal .sid-card { width: min(680px, 100%); max-height: 88vh; overflow: auto; margin: 0; }
+
+.sid-key { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; background: rgba(0, 0, 0, 0.45); border: 1px dashed var(--sid-line); border-radius: 10px; padding: 10px 12px; }
+
+.sid-footer { text-align: center; color: var(--sid-muted); font-size: 12px; margin-top: 22px; }
+.sid-footer a { color: var(--sid-accent); text-decoration: none; }
+
+@media (max-width: 520px) {
+    body.sid { padding: 16px 12px 48px; }
+    .sid-card { padding: 16px; }
+    .sid-package .days { font-size: 26px; }
+}

@@ -4,6 +4,7 @@ const assert = require('assert');
 const { EventEmitter } = require('events');
 const path = require('path');
 const WebSocket = require('ws');
+const session = require('./helpers/session');
 
 const PORT = 45871;
 const connectorPath = require.resolve('tiktok-live-connector');
@@ -31,6 +32,10 @@ require.cache[connectorPath] = {
     exports: { TikTokLiveConnection: FakeConnection }
 };
 
+// Data uji di direktori sementara, dan login Google disimulasikan lewat kunci RSA
+// lokal (jalur verifikasi token yang sama dengan produksi).
+session.useTempDataDir();
+const { privateKey } = session.installTestKeys();
 process.env.PORT = String(PORT);
 require(path.join(__dirname, '..', 'server.js'));
 
@@ -83,8 +88,31 @@ function clearReceived() {
     received.length = 0;
 }
 
+async function waitForServer() {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+        try {
+            const response = await fetch(`http://127.0.0.1:${PORT}/health`);
+            if (response.ok) {
+                return;
+            }
+        } catch (err) {
+            // server belum siap
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error('server tidak siap');
+}
+
 async function main() {
     console.log('Uji hadiah dan bingkai VIP\n');
+    await waitForServer();
+
+    // Fitur utama hanya untuk paket aktif: siapkan akun + paket + kunci koneksi.
+    const access = await session.activateSubscription(PORT, privateKey, {
+        id: 'google-hadiah',
+        email: 'hadiah@gmail.com',
+        name: 'Penguji Hadiah'
+    });
 
     const client = new WebSocket(`ws://127.0.0.1:${PORT}`);
     await new Promise((resolve, reject) => {
@@ -98,7 +126,7 @@ async function main() {
             // abaikan pesan rusak
         }
     });
-    client.send(JSON.stringify({ type: 'connect', username: 'ceps.art' }));
+    client.send(JSON.stringify({ type: 'connect', username: 'ceps.art', key: access.key }));
     await waitFor(() => received.some((message) => message.type === 'status' && message.state === 'connected'));
 
     const liveConnection = FakeConnection.instances.at(-1);

@@ -19,6 +19,17 @@ Butuh Node >= 20. `node --check server.js` untuk cek sintaks cepat.
 - `lib/user-info.js` — pembaca data penonton (`nickname` sebagai nama tampilan, foto profil dari berbagai bentuk payload v1/v2/v3).
 - `public/index.html` — seluruh UI overlay (CSS + JS inline): status, jumlah penonton, foto melayang (maksimal 12 sekaligus), foto besar berpigura, pengaturan.
 - `public/welcome.js` — panel sambutan + mesin suara TTS di sisi overlay (SpeechSynthesis, antrean, volume/kecepatan/nada).
+- `lib/config.js` — konfigurasi akun: direktori data, project Firebase, email admin, nama cookie sesi, zona waktu, seed paket.
+- `lib/store.js` + `lib/db.js` — penyimpanan JSON per koleksi (users, sessions, packages, transactions, api-keys, admin-logs, counters) dengan tulis atomik.
+- `lib/auth.js` — verifikasi ID token Google/Firebase di server, sesi, kunci koneksi, middleware `requireAuth`/`requireAdmin`/`requireActiveSubscription`.
+- `lib/subscription.js` — status paket, aturan aktivasi, kedaluwarsa transaksi.
+- `lib/payments/qris.js` — adapter QRIS dinamis (masih menunggu konfigurasi penyedia).
+- `lib/api.js` — seluruh rute `/api/*` (auth, paket, transaksi, admin, webhook).
+- `public/login.html` — halaman awal + tombol LOGIN DENGAN GOOGLE (Firebase Auth).
+- `public/paket.html` — pilih paket, pembayaran QRIS, status langganan, riwayat, kunci OBS.
+- `public/admin.html` — Admin Panel (pengguna, paket, API key, pembelian/transaksi, log).
+- `public/app/` — aset bersama halaman akun (`ui.css`, `client.js`).
+- `payment-config.example.json` — contoh konfigurasi penyedia QRIS (tanpa kredensial asli).
 - `public/frames/vip1..vip5.png` — bingkai gift transparan 512x512, dihasilkan `scripts/extract-frames.py` dari `1798551411048.jpg`.
 - `public/sounds/` — efek suara (`anjay`, `hallo`, `kentut`, `winner`).
 
@@ -38,6 +49,57 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 | 50–199 | VIP 3 |
 | 200–999 | VIP 4 |
 | >= 1000 | VIP 5 |
+
+## Login Google, paket langganan, dan Admin Panel
+
+Alur wajib: buka `/` -> login Google -> cek paket -> pilih paket -> bayar QRIS -> admin konfirmasi -> paket aktif.
+
+1. `public/login.html` melakukan login Google lewat Firebase Auth, lalu mengirim **ID token** ke `POST /api/auth/google`.
+2. Server memverifikasi sendiri tanda tangan RS256 token dengan JWKS resmi Google (`lib/auth.js`), bukan mempercayai email dari klien. Issuer harus `https://securetoken.google.com/<projectId>`, audiens `<projectId>`, `exp` belum lewat. Identitas akun diambil dari klaim `sub`/`user_id`, jadi satu akun Google selalu menjadi satu akun BULTOK.
+3. Sesi disimpan sebagai cookie `bultok_session` (HttpOnly, SameSite=Lax) dan juga dikembalikan di body. Identitas bisa juga dibawa lewat `Authorization: Bearer <sesi|kunci>` atau `X-Api-Key`.
+4. `GET /api/auth/me` mengembalikan pengguna, status paket, dan role admin.
+
+### Pemeriksaan akses (di backend, bukan di tampilan)
+
+- Pesan WebSocket `connect`, `welcome-set`, `welcome-preview`, `welcome-test-voice`, dan `welcome-reset` hanya dijalankan bila kredensial sah **dan** paket aktif. Bila tidak, server mengirim `{type:'access-denied', code:'AUTH_REQUIRED'|'SUBSCRIPTION_REQUIRED', subscription}` dan tidak menyambung ke TikTok.
+- Overlay menampilkan gerbang `#accessGate` (z-index 9000) dan memeriksa ulang `/api/auth/me` tiap 60 detik, jadi paket yang kedaluwarsa langsung mengunci overlay.
+- Status tidak pernah disimpan sebagai kolom "aktif" yang bisa diubah klien: `lib/subscription.js` menghitungnya dari transaksi berstatus `BERHASIL` pada waktu server.
+
+### OBS tanpa login Google
+
+OBS Browser Source tidak bisa membuka popup Google. Pengguna membuat **kunci koneksi** di `/paket.html` (atau admin membuatnya di panel), lalu memasang overlay dengan `/?key=blt_...`; halaman menyimpan kunci itu di `localStorage['bultok:key']` dan mengirimnya di pesan `connect`. Kunci disimpan sebagai hash SHA-256 (hanya prefiks yang ditampilkan) dan bisa dicabut kapan saja.
+
+### Paket dan pembelian
+
+- Paket awal ditanam sekali oleh `seedPackages()`: 7 hari Rp25.000, 15 hari Rp6.000, 30 hari Rp90.000. Harga 15 hari memang Rp6.000 sesuai ketentuan, bukan salah ketik.
+- Halaman pembelian selalu membaca `GET /api/packages` (database). Paket dengan `active: false` tidak ditawarkan dan `POST /api/transactions` menolaknya (`PACKAGE_INACTIVE`).
+- `POST /api/transactions` mengambil harga, durasi, dan nama paket dari database; nilai `price`/`amount`/`status` dari klien diabaikan. ID transaksi berurutan unik `BLT-TRX-<tahun>-<6 digit>`.
+- Transaksi menyimpan salinan identitas pembeli, paket, nominal, data pembayaran (referensi penyedia, QR, batas waktu), hasil verifikasi admin, dan riwayat status.
+
+### QRIS dinamis (menunggu konfigurasi penyedia)
+
+`lib/payments/qris.js` sudah berupa adapter: `createCharge()` meminta QRIS ke `createEndpoint` dan `verifyWebhook()` memeriksa HMAC-SHA256 body mentah. Selama `provider`/`apiKey`/`createEndpoint` kosong, `describe()` melaporkan `configured: false`, transaksi tetap `MENUNGGU_PEMBAYARAN`, dan tidak ada status berhasil yang dibuat-buat.
+
+Isi `data/payment-config.json` (salin dari `payment-config.example.json`) atau env: `QRIS_PROVIDER`, `QRIS_MERCHANT_ID`, `QRIS_API_KEY`, `QRIS_CREATE_ENDPOINT`, `QRIS_STATUS_ENDPOINT`, `QRIS_WEBHOOK_SECRET`. Folder `data/` diabaikan git, jadi kredensial tidak ikut ter-commit.
+
+Webhook `POST /api/payments/webhook` menolak semua callback bila rahasia webhook belum diisi, memeriksa nominal terhadap harga transaksi, dan **hanya** menandai `MENUNGGU_KONFIRMASI`; aktivasi tetap menunggu admin.
+
+### Aktivasi paket
+
+- Masa aktif dihitung dari **waktu admin mengonfirmasi**, bukan saat membeli: `activationWindow(userId, days)`.
+- Bila pengguna masih punya paket aktif (atau antrean), paket baru mulai tepat saat paket terakhir berakhir, sehingga sisa masa aktif tidak hilang dan dua paket tidak pernah aktif bersamaan.
+- Status transaksi: `MENUNGGU_PEMBAYARAN`, `PEMBAYARAN_TERDETEKSI`, `MENUNGGU_KONFIRMASI`, `BERHASIL`, `DITOLAK`, `KEDALUWARSA`, `DIBATALKAN`. Transaksi yang lewat batas bayar ditandai `KEDALUWARSA` otomatis oleh `sweepExpired()`.
+- Konfirmasi/tolak dijaga kunci per transaksi (`transactionLocks`), jadi klik ganda tidak memproses dua kali; konfirmasi ulang ditolak `ALREADY_CONFIRMED`.
+
+### Admin Panel
+
+`public/admin.html` (hanya untuk `appsidhanie@gmail.com`, bisa diubah lewat `ADMIN_EMAILS`) berisi lima blok: manajemen pembelian & transaksi (filter status, pencarian ID/nama/email, detail, konfirmasi, tolak), daftar pengguna, daftar paket, pengelolaan API key, dan log aktivitas. Semua rute `/api/admin/*` memakai `requireAdmin`; percobaan akses non-admin dicatat sebagai `AKSES_ADMIN_DITOLAK`. Setiap konfirmasi, penolakan, perubahan paket, dan pengelolaan kunci masuk `data/admin-logs.json`.
+
+### Langkah di luar kode (wajib sekali)
+
+1. Firebase Console project `bultok-dbec2` -> Authentication -> aktifkan provider **Google**.
+2. Tambahkan domain aplikasi ke Authentication -> Settings -> **Authorized domains** (localhost dan domain produksi), kalau tidak, popup login gagal `auth/unauthorized-domain`.
+3. Isi `data/payment-config.json` setelah penyedia QRIS resmi ditunjuk.
 
 ### Arak-arakan foto hadiah (satu pengirim = satu induk)
 
@@ -145,6 +207,9 @@ Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol 
 - `scripts/test-audio.js` menguji volume keluaran: pembulatan 0-100, faktor volume, slider di panel, penerapan ke suara server dan TTS, penyimpanan di localStorage, dan pembagian ke `welcome.js`.
 - `scripts/test-floating.js` juga menguji mesin arak-arakan: slot tiap pemain tidak menumpuk (`formationPoint`), pergantian bentuk diblender (`formationAt`), pendorong jarak (`separatePoints`), pembagian foto anak (`chickTargetFor`), orbit anak (`childOrbitPoint`), fase pecah (`burstProgress`/`burstSpread`/`childFade`), ukuran anak separuh induk, urutan lapisan bingkai di atas foto, gerakan yang boleh lewat tepi layar, dan pull-to-refresh.
 - `scripts/test-frames.js` membaca PNG bingkai tanpa dependensi (dekoder PNG + flood fill sendiri): ukuran 512x512 RGBA, tidak ada objek terlepas di area tengah bawah pita, objek utama menutupi kanvas, dan `FRAME_VERSION` di `index.html` sudah dinaikkan.
+- `scripts/test-auth.js` menguji login Google (tanda tangan, audiens, kedaluwarsa, identitas dari token), sesi, kunci koneksi, logout, dan penjagaan admin. Token dibuat dengan kunci RSA lokal lewat `scripts/helpers/session.js` (jalur verifikasi yang sama dengan produksi).
+- `scripts/test-payments.js` menguji harga tiga paket, penolakan fitur tanpa paket, ID transaksi unik, harga dari database, transaksi masuk admin panel, konfirmasi/penolakan, aktivasi dari waktu konfirmasi, antrean paket, kedaluwarsa otomatis, webhook bertanda tangan, dan log.
+- `scripts/test-admin.js` menguji ringkasan admin, daftar pengguna, kelola paket, filter/pencarian transaksi, detail transaksi, kelola API key, dan log.
 - `scripts/test-gift.js` menjalankan `server.js` sungguhan di port 45871 dengan konektor TikTok palsu (`require.cache`), lalu memeriksa pesan `big-photo`, `giftTier`, dan timer cadangan hadiah.
 - Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).
 

@@ -1,0 +1,36 @@
+{
+  "_catatan": [
+    "Contoh konfigurasi penyedia QRIS dinamis untuk SIDHANIE/BULTOK.",
+    "Salin berkas ini menjadi data/payment-config.json lalu isi dengan data resmi",
+    "dari administrator/penyedia pembayaran. Berkas ini TIDAK berisi kredensial asli",
+    "dan data/payment-config.json tidak ikut di-commit (folder data/ diabaikan git).",
+    "Nilai yang sama juga bisa diberikan lewat environment variable yang tercantum."
+  ],
+  "provider": "nama-penyedia-qris",
+  "merchantId": "merchant-id-dari-penyedia",
+  "apiKey": "API_KEY_DARI_PENYEDIA",
+  "createEndpoint": "https://endpoint-penyedia/permintaan-qris",
+  "statusEndpoint": "https://endpoint-penyedia/status-pembayaran",
+  "webhookSecret": "RAHASIA_WEBHOOK_DARI_PENYEDIA",
+  "_env": {
+    "provider": "QRIS_PROVIDER",
+    "merchantId": "QRIS_MERCHANT_ID",
+    "apiKey": "QRIS_API_KEY",
+    "createEndpoint": "QRIS_CREATE_ENDPOINT",
+    "statusEndpoint": "QRIS_STATUS_ENDPOINT",
+    "webhookSecret": "QRIS_WEBHOOK_SECRET"
+  },
+  "_bentuk_jawaban_create": {
+    "referenceId": "ID referensi pembayaran dari penyedia",
+    "qrString": "isi QRIS dinamis (payload teks) bila ada",
+    "qrImageUrl": "URL gambar QRIS bila ada",
+    "expiresAt": "batas waktu pembayaran (ISO 8601) bila ada"
+  },
+  "_bentuk_callback": {
+    "referenceId": "ID transaksi SID-TRX-... atau referensi penyedia",
+    "status": "pending | paid | settled | expired | failed | cancelled",
+    "amount": "nominal yang dibayar, harus sama dengan harga paket",
+    "paidAt": "waktu pembayaran (ISO 8601)",
+    "header_tanda_tangan": "X-Callback-Signature (HMAC-SHA256 hex atas body mentah)"
+  }
+}

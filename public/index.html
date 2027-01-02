@@ -1244,9 +1244,90 @@
         .music-player-shell iframe {
             border: 0;
         }
+
+        /* Gerbang akses BULTOK: login Google + paket aktif wajib. */
+        .access-gate {
+            position: fixed;
+            inset: 0;
+            z-index: 9000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background:
+                radial-gradient(900px 480px at 50% 0%, rgba(53, 214, 255, 0.16), transparent 62%),
+                radial-gradient(700px 420px at 90% 100%, rgba(124, 92, 255, 0.18), transparent 60%),
+                rgba(5, 8, 14, 0.97);
+            color: #eaf2ff;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            text-align: center;
+        }
+        .access-gate.show { display: flex; }
+        .access-gate .gate-card {
+            width: min(460px, 100%);
+            border-radius: 20px;
+            padding: 28px 24px;
+            background: linear-gradient(180deg, rgba(17, 24, 39, 0.96), rgba(8, 12, 20, 0.98));
+            border: 1px solid rgba(120, 170, 255, 0.2);
+            box-shadow: 0 30px 70px -40px rgba(0, 0, 0, 0.95);
+        }
+        .access-gate .gate-logo {
+            width: 54px;
+            height: 54px;
+            margin: 0 auto 14px;
+            border-radius: 16px;
+            display: grid;
+            place-items: center;
+            font-weight: 900;
+            font-size: 22px;
+            color: #04121c;
+            background: linear-gradient(145deg, #35d6ff, #9af0ff 45%, #7c5cff);
+        }
+        .access-gate h2 { margin: 0 0 8px; font-size: 19px; letter-spacing: 0.4px; }
+        .access-gate p { margin: 0 0 14px; font-size: 13.5px; line-height: 1.6; color: #93a7c4; }
+        .access-gate .gate-badge {
+            display: inline-block;
+            margin-bottom: 12px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            background: rgba(255, 179, 92, 0.14);
+            color: #ffb35c;
+            border: 1px solid rgba(255, 179, 92, 0.35);
+        }
+        .access-gate a.gate-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 13px 18px;
+            border-radius: 12px;
+            font-weight: 800;
+            font-size: 14px;
+            text-decoration: none;
+            color: #04121c;
+            background: linear-gradient(160deg, #9af0ff, #35d6ff 45%, #18b9e6);
+            box-shadow: 0 14px 30px -16px rgba(53, 214, 255, 0.9);
+        }
+        .access-gate .gate-hint { margin-top: 12px; font-size: 12px; color: #93a7c4; }
     </style>
 </head>
 <body>
+    <div class="access-gate" id="accessGate" role="dialog" aria-modal="true" aria-live="polite">
+        <div class="gate-card">
+            <div class="gate-logo">B</div>
+            <h2>BULTOK terkunci</h2>
+            <div class="gate-badge" id="gateBadge">Memeriksa akses</div>
+            <p id="gateMessage">Memeriksa sesi Google dan status paket...</p>
+            <a class="gate-btn" id="gateAction" href="/login.html">LOGIN DENGAN GOOGLE</a>
+            <p class="gate-hint" id="gateHint">Paket diaktifkan administrator setelah pembayaran dikonfirmasi.</p>
+        </div>
+    </div>
+
     <div id="bgLayer" aria-hidden="true"></div>
 
     <!-- Settings & Fullscreen -->
@@ -2173,9 +2254,22 @@
 
 
 
+        // Kunci koneksi OBS (dari URL ?key= atau tersimpan) ikut dikirim saat connect,
+        // supaya server bisa memeriksa sesi/paket tanpa login Google di dalam OBS.
+        function connectionKey() {
+            try {
+                return localStorage.getItem('bultok:key') || '';
+            } catch (err) {
+                return '';
+            }
+        }
+
         function sendMessage(payload) {
             if (ws && ws.readyState === WebSocket.OPEN) {
-                ws.send(JSON.stringify(payload));
+                const body = payload && payload.type === 'connect' && connectionKey()
+                    ? { ...payload, key: connectionKey() }
+                    : payload;
+                ws.send(JSON.stringify(body));
             }
         }
 
@@ -2233,6 +2327,11 @@
 
         function handleMessage(data) {
             switch (data.type) {
+                case 'access-denied':
+                    if (window.BULTOK_GATE) {
+                        window.BULTOK_GATE.block(data.code, data.subscription);
+                    }
+                    break;
                 case 'floating-photo':
                     showFloatingPhoto(data.profilePictureUrl, data.userName);
                     break;
@@ -3267,6 +3366,124 @@
         backgroundSelect.addEventListener('change', applyBackground);
 
         connectSocket();
+    </script>
+
+    <script>
+        // Gerbang akses: halaman overlay tidak menjalankan fitur apa pun sebelum
+        // server menyatakan sesi Google (atau kunci OBS) punya paket aktif.
+        (() => {
+            const gate = document.getElementById('accessGate');
+            const badge = document.getElementById('gateBadge');
+            const message = document.getElementById('gateMessage');
+            const action = document.getElementById('gateAction');
+            const hint = document.getElementById('gateHint');
+            let blocked = false;
+
+            const TEXT = {
+                AUTH_REQUIRED: {
+                    badge: 'Belum login',
+                    message: 'Login Google diperlukan sebelum BULTOK bisa dipakai.',
+                    action: 'LOGIN DENGAN GOOGLE',
+                    href: '/login.html'
+                },
+                SUBSCRIPTION_REQUIRED: {
+                    badge: 'Paket tidak aktif',
+                    message: 'Paket langganan Anda belum aktif. Pilih paket lalu tunggu konfirmasi administrator.',
+                    action: 'PILIH PAKET',
+                    href: '/paket.html'
+                },
+                MENUNGGU_KONFIRMASI: {
+                    badge: 'Menunggu konfirmasi admin',
+                    message: 'Pembayaran Anda sedang diperiksa administrator. Paket aktif setelah dikonfirmasi.',
+                    action: 'LIHAT STATUS PEMBELIAN',
+                    href: '/paket.html'
+                },
+                KEDALUWARSA: {
+                    badge: 'Paket berakhir',
+                    message: 'Masa aktif paket sudah berakhir. Perpanjang paket untuk membuka BULTOK lagi.',
+                    action: 'PERPANJANG PAKET',
+                    href: '/paket.html'
+                },
+                DITOLAK: {
+                    badge: 'Pembayaran ditolak',
+                    message: 'Pembayaran terakhir ditolak administrator. Silakan lakukan pembelian ulang.',
+                    action: 'BELI PAKET',
+                    href: '/paket.html'
+                }
+            };
+
+            function show(state) {
+                const text = TEXT[state] || TEXT.AUTH_REQUIRED;
+                badge.textContent = text.badge;
+                message.textContent = text.message;
+                action.textContent = text.action;
+                action.href = text.href;
+                gate.classList.add('show');
+                blocked = true;
+            }
+
+            function hide() {
+                gate.classList.remove('show');
+                blocked = false;
+            }
+
+            function block(code, subscription) {
+                if (code === 'SUBSCRIPTION_REQUIRED' && subscription && TEXT[subscription.state]) {
+                    show(subscription.state);
+                    return;
+                }
+                show(code);
+            }
+
+            window.BULTOK_GATE = { show, hide, block, isBlocked: () => blocked };
+
+            // Kunci koneksi dari ?key= disimpan supaya OBS tidak perlu login Google.
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const key = params.get('key');
+                if (key) {
+                    localStorage.setItem('bultok:key', key);
+                    params.delete('key');
+                    const rest = params.toString();
+                    const cleanUrl = `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`;
+                    window.history.replaceState({}, '', cleanUrl);
+                }
+            } catch (err) {
+                // localStorage bisa diblokir di dalam OBS; abaikan
+            }
+
+            async function check() {
+                let session = null;
+                try {
+                    const response = await fetch('/api/auth/me', { credentials: 'same-origin' });
+                    session = response.ok ? await response.json() : null;
+                } catch (err) {
+                    session = null;
+                }
+
+                if (!session) {
+                    show('AUTH_REQUIRED');
+                    return;
+                }
+                if (!session.subscription || !session.subscription.active) {
+                    show(session.subscription ? session.subscription.state : 'SUBSCRIPTION_REQUIRED');
+                    return;
+                }
+                hide();
+                hint.textContent = `Paket ${session.subscription.package.name} aktif sampai `
+                    + new Date(session.subscription.endsAt).toLocaleString('id-ID');
+            }
+
+            document.getElementById('gateAction').addEventListener('click', () => {
+                if (!blocked) {
+                    return;
+                }
+            });
+
+            check();
+            // Periksa ulang berkala: paket bisa kedaluwarsa saat overlay sedang jalan.
+            setInterval(check, 60000);
+        })();
     </script>
 </body>
 </html>

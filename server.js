@@ -6,13 +6,17 @@ const WebSocket = require('ws');
 const { TikTokLiveConnection } = require('tiktok-live-connector');
 const { createWelcome } = require('./lib/welcome');
 const { userInfo } = require('./lib/user-info');
+const sidAuth = require('./lib/auth');
+const sidDb = require('./lib/db');
+const sidSubscription = require('./lib/subscription');
+const { router: sidApi } = require('./lib/api');
 
 const app = express();
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server, maxPayload: 1024 * 1024 });
 
 const SOUNDS_DIR = path.join(__dirname, 'public', 'sounds');
-const DATA_DIR = path.join(__dirname, 'data');
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const TTS_DIR = path.join(DATA_DIR, 'tts');
 const USERNAME_PATTERN = /^@?[a-zA-Z0-9._]{1,24}$/;
 const MAX_PHOTOS_PER_LIKE = 20;
@@ -456,6 +460,14 @@ app.get('/health', (req, res) => {
     });
 });
 
+// Body JSON untuk API, kecuali webhook pembayaran: tanda tangannya dihitung
+// dari body mentah, jadi harus dibaca sebagai buffer.
+const jsonParser = express.json({ limit: '64kb' });
+app.use((req, res, next) => (
+    req.path === '/api/payments/webhook' ? next() : jsonParser(req, res, next)
+));
+app.use('/api', sidApi);
+
 app.use('/tts', express.static(TTS_DIR, { maxAge: '1d', fallthrough: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -463,9 +475,44 @@ app.use((req, res) => {
     res.status(404).json({ error: 'Not found' });
 });
 
-wss.on('connection', (ws) => {
+// Akses fitur utama: sesi Google (cookie/Authorization) atau kunci koneksi OBS
+// yang sah, dan paket yang sudah aktif. Diperiksa di server, bukan di tampilan.
+function accessFor(value) {
+    const credential = value ? { headers: { authorization: `Bearer ${value}` } } : null;
+    const resolved = credential ? sidAuth.resolveCredential(credential) : null;
+    if (!resolved) {
+        return { ok: false, code: 'AUTH_REQUIRED', message: 'Login Google diperlukan untuk memakai BULTOK.' };
+    }
+    const status = sidSubscription.statusFor(resolved.user.id);
+    if (!status.active) {
+        return {
+            ok: false,
+            code: 'SUBSCRIPTION_REQUIRED',
+            message: 'Paket langganan belum aktif.',
+            subscription: status
+        };
+    }
+    return { ok: true, user: resolved.user, via: resolved.via, subscription: status };
+}
+
+wss.on('connection', (ws, req) => {
     console.log('WebSocket connection established.');
     ws.isAlive = true;
+    ws.sidAccess = req ? accessFor(null) : null;
+    if (req) {
+        const resolved = sidAuth.resolveCredential(req);
+        if (resolved) {
+            const status = sidSubscription.statusFor(resolved.user.id);
+            ws.sidAccess = status.active
+                ? { ok: true, user: resolved.user, via: resolved.via, subscription: status }
+                : {
+                    ok: false,
+                    code: 'SUBSCRIPTION_REQUIRED',
+                    message: 'Paket langganan belum aktif.',
+                    subscription: status
+                };
+        }
+    }
     ws.on('pong', () => {
         ws.isAlive = true;
     });
@@ -490,6 +537,25 @@ wss.on('connection', (ws) => {
         if (!data || typeof data !== 'object') {
             send(ws, { type: 'error', message: 'Format pesan tidak valid.' });
             return;
+        }
+
+        // Pesan yang menjalankan fitur utama wajib melewati pemeriksaan paket.
+        const GATED = ['connect', 'welcome-set', 'welcome-preview', 'welcome-test-voice', 'welcome-reset'];
+        if (GATED.includes(data.type)) {
+            if (typeof data.key === 'string' && data.key) {
+                const access = accessFor(data.key);
+                ws.sidAccess = access;
+            }
+            if (!ws.sidAccess || !ws.sidAccess.ok) {
+                const access = ws.sidAccess || { code: 'AUTH_REQUIRED', message: 'Login Google diperlukan.' };
+                send(ws, {
+                    type: 'access-denied',
+                    code: access.code,
+                    message: access.message,
+                    subscription: access.subscription || null
+                });
+                return;
+            }
         }
 
         switch (data.type) {
@@ -562,6 +628,8 @@ wss.on('close', () => clearInterval(heartbeat));
 
 process.on('uncaughtException', (err) => console.error('Uncaught exception:', err));
 process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));
+
+sidDb.seedPackages();
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {

@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>BULTOK - Admin Panel</title>
+    <link rel="stylesheet" href="/app/ui.css">
+    <style>
+        .stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 18px; }
+        .stat { background: linear-gradient(180deg, rgba(19, 27, 44, 0.96), rgba(9, 13, 22, 0.98)); border: 1px solid var(--sid-line); border-radius: 14px; padding: 14px 16px; }
+        .stat b { display: block; font-size: 24px; margin-top: 4px; color: var(--sid-accent); }
+        .stat span { font-size: 11.5px; color: var(--sid-muted); letter-spacing: 0.6px; text-transform: uppercase; }
+        .layout { display: grid; gap: 18px; grid-template-columns: 1fr; }
+        .topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+        .who { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+        .who img { width: 40px; height: 40px; border-radius: 50%; }
+    </style>
+</head>
+<body class="sid">
+<div class="sid-wrap">
+    <div class="topbar">
+        <div class="sid-brand" style="margin:0">
+            <div class="sid-logo">B</div>
+            <div>
+                <h1>BULTOK - Admin Panel</h1>
+                <p>API key, pengguna, paket, pembelian &amp; transaksi</p>
+            </div>
+        </div>
+        <div class="who" id="who">
+            <span class="sid-muted">Memeriksa akses...</span>
+        </div>
+    </div>
+
+    <div id="sidToast" class="sid-alert" hidden></div>
+    <div id="denied" class="sid-alert bad" hidden></div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="sid-tabs" id="tabs">
+        <button class="sid-tab active" data-tab="transactions">Manajemen pembelian &amp; transaksi</button>
+        <button class="sid-tab" data-tab="users">Daftar pengguna</button>
+        <button class="sid-tab" data-tab="packages">Daftar paket</button>
+        <button class="sid-tab" data-tab="keys">Pengelolaan API key</button>
+        <button class="sid-tab" data-tab="logs">Log aktivitas</button>
+    </div>
+
+    <div class="layout">
+        <section class="sid-card" data-panel="transactions">
+            <h3>Manajemen pembelian dan transaksi</h3>
+            <div class="sid-toolbar">
+                <input id="trxSearch" placeholder="Cari ID transaksi, nama, atau email" style="flex:1;min-width:220px;background:rgba(6,10,18,.9);border:1px solid var(--sid-line);border-radius:10px;color:var(--sid-text);padding:10px 12px;font-size:13px">
+                <select id="trxFilter" style="background:rgba(6,10,18,.9);border:1px solid var(--sid-line);border-radius:10px;color:var(--sid-text);padding:10px 12px;font-size:13px">
+                    <option value="ALL">SEMUA TRANSAKSI</option>
+                    <option value="MENUNGGU_PEMBAYARAN">MENUNGGU PEMBAYARAN</option>
+                    <option value="MENUNGGU_KONFIRMASI">MENUNGGU KONFIRMASI</option>
+                    <option value="BERHASIL">BERHASIL</option>
+                    <option value="DITOLAK">DITOLAK</option>
+                    <option value="KEDALUWARSA">KEDALUWARSA</option>
+                    <option value="DIBATALKAN">DIBATALKAN</option>
+                </select>
+                <button class="sid-btn sm ghost" id="trxReload" type="button">Muat ulang</button>
+            </div>
+            <div class="sid-scroll">
+                <table class="sid-table">
+                    <thead>
+                    <tr>
+                        <th>ID transaksi</th><th>Pengguna</th><th>Email</th><th>Paket</th>
+                        <th>Nominal</th><th>Waktu</th><th>Pembayaran</th><th>Verifikasi</th><th></th>
+                    </tr>
+                    </thead>
+                    <tbody id="trxBody">
+                    <tr><td colspan="9" class="sid-muted">Memuat...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="sid-card" data-panel="users" hidden>
+            <h3>Daftar pengguna</h3>
+            <div class="sid-toolbar">
+                <input id="userSearch" placeholder="Cari nama, email, atau ID pengguna" style="flex:1;min-width:220px;background:rgba(6,10,18,.9);border:1px solid var(--sid-line);border-radius:10px;color:var(--sid-text);padding:10px 12px;font-size:13px">
+                <button class="sid-btn sm ghost" id="userReload" type="button">Muat ulang</button>
+            </div>
+            <div class="sid-scroll">
+                <table class="sid-table">
+                    <thead>
+                    <tr><th>Nama</th><th>Email</th><th>ID Google</th><th>Status paket</th><th>Berakhir</th><th>Login terakhir</th></tr>
+                    </thead>
+                    <tbody id="userBody"><tr><td colspan="6" class="sid-muted">Memuat...</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="sid-card" data-panel="packages" hidden>
+            <h3>Daftar paket</h3>
+            <div class="sid-grid" id="packageForm" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px">
+                <div class="sid-field"><label>Nama paket</label><input id="pkgName" placeholder="PAKET 4 - 60 HARI"></div>
+                <div class="sid-field"><label>Durasi (hari)</label><input id="pkgDays" type="number" min="1" placeholder="60"></div>
+                <div class="sid-field"><label>Harga (Rp)</label><input id="pkgPrice" type="number" min="0" placeholder="150000"></div>
+                <div class="sid-field"><label>&nbsp;</label><button class="sid-btn sm" id="pkgCreate" type="button">Tambah paket</button></div>
+            </div>
+            <div class="sid-scroll">
+                <table class="sid-table">
+                    <thead>
+                    <tr><th>ID</th><th>Nama</th><th>Durasi</th><th>Harga</th><th>Status</th><th>Aksi</th></tr>
+                    </thead>
+                    <tbody id="packageBody"><tr><td colspan="6" class="sid-muted">Memuat...</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="sid-card" data-panel="keys" hidden>
+            <h3>Pengelolaan API key</h3>
+            <p class="sid-muted" style="margin-top:-4px">
+                Kunci dipakai untuk menghubungkan overlay OBS ke server tanpa login Google di dalam OBS.
+                Kunci hanya ditampilkan sekali saat dibuat.
+            </p>
+            <div class="sid-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin:14px 0">
+                <div class="sid-field"><label>Email pengguna</label><input id="keyUser" placeholder="pengguna@gmail.com"></div>
+                <div class="sid-field"><label>Nama kunci</label><input id="keyName" placeholder="OBS studio"></div>
+                <div class="sid-field"><label>&nbsp;</label><button class="sid-btn sm" id="keyCreate" type="button">Buat kunci</button></div>
+            </div>
+            <div id="newKeyBox" hidden style="margin-bottom:14px">
+                <p class="sid-muted">Kunci baru (salin sekarang):</p>
+                <div class="sid-key" id="newKeyValue"></div>
+            </div>
+            <div class="sid-scroll">
+                <table class="sid-table">
+                    <thead>
+                    <tr><th>Kunci</th><th>Nama</th><th>Pemilik</th><th>Dibuat</th><th>Terakhir dipakai</th><th>Status</th><th></th></tr>
+                    </thead>
+                    <tbody id="keyBody"><tr><td colspan="7" class="sid-muted">Memuat...</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="sid-card" data-panel="logs" hidden>
+            <h3>Log aktivitas admin</h3>
+            <div class="sid-scroll">
+                <table class="sid-table">
+                    <thead>
+                    <tr><th>Waktu</th><th>Admin</th><th>Aktivitas</th><th>Target</th><th>Hasil</th><th>Catatan</th></tr>
+                    </thead>
+                    <tbody id="logBody"><tr><td colspan="6" class="sid-muted">Memuat...</td></tr></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <div class="sid-footer">Hanya appsidhanie@gmail.com yang dapat mengonfirmasi atau menolak pembayaran.</div>
+</div>
+
+<div class="sid-modal" id="trxModal" hidden>
+    <div class="sid-card">
+        <h3>Detail transaksi</h3>
+        <div id="trxDetail"></div>
+        <div class="sid-field" id="rejectField" hidden>
+            <label>Alasan penolakan</label>
+            <textarea id="rejectReason" placeholder="Contoh: Nominal pembayaran tidak sesuai."></textarea>
+        </div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px">
+            <button class="sid-btn ghost sm" id="trxClose" type="button">Tutup</button>
+            <button class="sid-btn danger sm" id="trxReject" type="button">TOLAK PEMBAYARAN</button>
+            <button class="sid-btn ok sm" id="trxConfirm" type="button">KONFIRMASI PEMBAYARAN</button>
+        </div>
+    </div>
+</div>
+
+<script src="/app/client.js"></script>
+<script>
+(() => {
+    const $ = (id) => document.getElementById(id);
+    let currentTransaction = null;
+
+    function showPanel(name) {
+        document.querySelectorAll('[data-panel]').forEach((panel) => {
+            panel.hidden = panel.getAttribute('data-panel') !== name;
+        });
+        document.querySelectorAll('.sid-tab').forEach((tab) => {
+            tab.classList.toggle('active', tab.getAttribute('data-tab') === name);
+        });
+        const loader = {
+            transactions: loadTransactions,
+            users: loadUsers,
+            packages: loadPackages,
+            keys: loadKeys,
+            logs: loadLogs
+        }[name];
+        if (loader) {
+            loader();
+        }
+    }
+
+    async function loadOverview() {
+        const data = await SID.api('/admin/overview');
+        $('stats').innerHTML = `
+            <div class="stat"><span>Pengguna</span><b>${data.users}</b></div>
+            <div class="stat"><span>Transaksi</span><b>${data.transactions}</b></div>
+            <div class="stat"><span>Perlu konfirmasi</span><b>${data.pendingVerification}</b></div>
+            <div class="stat"><span>Pendapatan berhasil</span><b style="color:var(--sid-gold)">${SID.rupiah(data.revenue)}</b></div>
+            <div class="stat"><span>QRIS</span><b style="font-size:15px">${data.payments.configured ? 'Tersambung' : 'Menunggu konfigurasi'}</b></div>
+        `;
+        if (!data.payments.configured) {
+            const alert = document.createElement('div');
+            alert.className = 'sid-alert warn';
+            alert.textContent = data.payments.note;
+            $('stats').after(alert);
+        }
+    }
+
+    async function loadTransactions() {
+        const status = $('trxFilter').value;
+        const query = $('trxSearch').value.trim();
+        const params = new URLSearchParams();
+        if (status) params.set('status', status);
+        if (query) params.set('q', query);
+        const data = await SID.api(`/admin/transactions?${params.toString()}`);
+        const body = $('trxBody');
+        if (!data.transactions.length) {
+            body.innerHTML = '<tr><td colspan="9" class="sid-muted">Tidak ada transaksi pada filter ini.</td></tr>';
+            return;
+        }
+        body.innerHTML = data.transactions.map((item) => `
+            <tr>
+                <td>${SID.escapeHtml(item.id)}</td>
+                <td>${SID.escapeHtml(item.buyer.name || '-')}</td>
+                <td>${SID.escapeHtml(item.buyer.email || '-')}</td>
+                <td>${SID.escapeHtml(item.packageName)} (${item.packageDays} hari)</td>
+                <td>${SID.rupiah(item.amount)}</td>
+                <td>${SID.dateTime(item.createdAt)}</td>
+                <td>${SID.badge(item.status)}</td>
+                <td>${SID.escapeHtml(item.verification.state)}</td>
+                <td><button class="sid-btn ghost sm" data-open="${SID.escapeHtml(item.id)}">LIHAT DETAIL</button></td>
+            </tr>`).join('');
+        body.querySelectorAll('[data-open]').forEach((button) => {
+            button.addEventListener('click', () => openTransaction(button.getAttribute('data-open')));
+        });
+    }
+
+    async function openTransaction(id) {
+        const data = await SID.api(`/admin/transactions/${id}`);
+        currentTransaction = data.transaction;
+        const item = data.transaction;
+        const canDecide = !['BERHASIL', 'DITOLAK', 'DIBATALKAN', 'KEDALUWARSA'].includes(item.status);
+        $('trxDetail').innerHTML = `
+            <h3 style="margin-bottom:6px">Identitas pengguna</h3>
+            <div class="sid-row"><span>Nama</span><strong>${SID.escapeHtml(item.buyer.name || '-')}</strong></div>
+            <div class="sid-row"><span>Email</span><strong>${SID.escapeHtml(item.buyer.email || '-')}</strong></div>
+            <div class="sid-row"><span>ID pengguna</span><strong>${SID.escapeHtml(item.buyer.id)}</strong></div>
+            <h3 style="margin:16px 0 6px">Detail paket</h3>
+            <div class="sid-row"><span>Nama paket</span><strong>${SID.escapeHtml(item.packageName)}</strong></div>
+            <div class="sid-row"><span>Durasi</span><strong>${item.packageDays} hari</strong></div>
+            <div class="sid-row"><span>Harga</span><strong>${SID.rupiah(item.amount)}</strong></div>
+            <h3 style="margin:16px 0 6px">Detail transaksi</h3>
+            <div class="sid-row"><span>ID transaksi</span><strong>${SID.escapeHtml(item.id)}</strong></div>
+            <div class="sid-row"><span>Waktu pembelian</span><strong>${SID.dateTime(item.createdAt)}</strong></div>
+            <div class="sid-row"><span>Metode</span><strong>${SID.escapeHtml(item.method)}</strong></div>
+            <div class="sid-row"><span>Nominal</span><strong>${SID.rupiah(item.payment && item.payment.amount)}</strong></div>
+            <div class="sid-row"><span>ID referensi pembayaran</span><strong>${SID.escapeHtml(item.payment && item.payment.referenceId || '-')}</strong></div>
+            <div class="sid-row"><span>Status pembayaran</span><strong>${SID.badge(item.status)}</strong></div>
+            <div class="sid-row"><span>Dibayar pada</span><strong>${item.payment && item.payment.paidAt ? SID.dateTime(item.payment.paidAt) : '-'}</strong></div>
+            <h3 style="margin:16px 0 6px">Bukti pembayaran</h3>
+            <div class="sid-row"><span>Referensi penyedia</span><strong>${SID.escapeHtml(item.payment && item.payment.referenceId || '-')}</strong></div>
+            <div class="sid-row"><span>Status penyedia</span><strong>${SID.escapeHtml(item.payment && item.payment.providerStatus || '-')}</strong></div>
+            <div class="sid-row"><span>Catatan sistem</span><strong>${SID.escapeHtml(item.payment && item.payment.note || '-')}</strong></div>
+            <h3 style="margin:16px 0 6px">Verifikasi</h3>
+            <div class="sid-row"><span>Status pemeriksaan</span><strong>${SID.escapeHtml(item.verification.state)}</strong></div>
+            <div class="sid-row"><span>Admin</span><strong>${SID.escapeHtml(item.verification.adminEmail || '-')}</strong></div>
+            <div class="sid-row"><span>Waktu pemeriksaan</span><strong>${item.verification.checkedAt ? SID.dateTime(item.verification.checkedAt) : '-'}</strong></div>
+            <div class="sid-row"><span>Catatan</span><strong>${SID.escapeHtml(item.verification.note || '-')}</strong></div>
+        `;
+        $('trxConfirm').disabled = !canDecide;
+        $('trxReject').disabled = !canDecide;
+        $('rejectField').hidden = true;
+        $('trxModal').hidden = false;
+    }
+
+    async function loadUsers() {
+        const query = $('userSearch').value.trim();
+        const data = await SID.api(`/admin/users?q=${encodeURIComponent(query)}`);
+        $('userBody').innerHTML = data.users.length ? data.users.map((user) => `
+            <tr>
+                <td>${SID.escapeHtml(user.name || '-')}${user.admin ? ' <span class="sid-badge muted">admin</span>' : ''}</td>
+                <td>${SID.escapeHtml(user.email || '-')}</td>
+                <td style="font-size:11.5px">${SID.escapeHtml(user.id)}</td>
+                <td>${SID.badge(user.subscription.state)}</td>
+                <td>${user.subscription.endsAt ? SID.dateTime(user.subscription.endsAt) : '-'}</td>
+                <td>${SID.dateTime(user.lastLoginAt)}</td>
+            </tr>`).join('') : '<tr><td colspan="6" class="sid-muted">Belum ada pengguna.</td></tr>';
+    }
+
+    async function loadPackages() {
+        const data = await SID.api('/admin/packages');
+        $('packageBody').innerHTML = data.packages.map((item) => `
+            <tr>
+                <td style="font-size:11.5px">${SID.escapeHtml(item.id)}</td>
+                <td>${SID.escapeHtml(item.name)}</td>
+                <td>${item.days} hari</td>
+                <td>${SID.rupiah(item.price)}</td>
+                <td>${item.active ? '<span class="sid-badge ok">ON</span>' : '<span class="sid-badge muted">OFF</span>'}</td>
+                <td>
+                    <button class="sid-btn ghost sm" data-toggle="${SID.escapeHtml(item.id)}" data-active="${item.active ? 1 : 0}">
+                        ${item.active ? 'Matikan' : 'Aktifkan'}
+                    </button>
+                </td>
+            </tr>`).join('');
+        $('packageBody').querySelectorAll('[data-toggle]').forEach((button) => {
+            button.addEventListener('click', async () => {
+                try {
+                    await SID.api(`/admin/packages/${button.getAttribute('data-toggle')}`, {
+                        method: 'PATCH',
+                        body: { active: button.getAttribute('data-active') !== '1' }
+                    });
+                    await loadPackages();
+                    SID.toast('Status paket diperbarui.', 'ok');
+                } catch (err) {
+                    SID.toast(err.message, 'bad');
+                }
+            });
+        });
+    }
+
+    async function loadKeys() {
+        const data = await SID.api('/admin/api-keys');
+        $('keyBody').innerHTML = data.keys.length ? data.keys.map((key) => `
+            <tr>
+                <td><code>${SID.escapeHtml(key.prefix)}…</code></td>
+                <td>${SID.escapeHtml(key.name)}</td>
+                <td>${SID.escapeHtml(key.owner ? `${key.owner.name} (${key.owner.email})` : '-')}</td>
+                <td>${SID.dateTime(key.createdAt)}</td>
+                <td>${key.lastUsedAt ? SID.dateTime(key.lastUsedAt) : '-'}</td>
+                <td>${key.revokedAt ? '<span class="sid-badge muted">dicabut</span>' : '<span class="sid-badge ok">aktif</span>'}</td>
+                <td>${key.revokedAt ? '' : `<button class="sid-btn ghost sm" data-revoke="${SID.escapeHtml(key.id)}">Cabut</button>`}</td>
+            </tr>`).join('') : '<tr><td colspan="7" class="sid-muted">Belum ada kunci.</td></tr>';
+        $('keyBody').querySelectorAll('[data-revoke]').forEach((button) => {
+            button.addEventListener('click', async () => {
+                try {
+                    await SID.api(`/admin/api-keys/${button.getAttribute('data-revoke')}`, { method: 'DELETE' });
+                    await loadKeys();
+                    SID.toast('Kunci dicabut.', 'ok');
+                } catch (err) {
+                    SID.toast(err.message, 'bad');
+                }
+            });
+        });
+    }
+
+    async function loadLogs() {
+        const data = await SID.api('/admin/logs?limit=200');
+        $('logBody').innerHTML = data.logs.length ? data.logs.map((log) => `
+            <tr>
+                <td>${SID.dateTime(log.at)}</td>
+                <td>${SID.escapeHtml(log.adminEmail || '-')}</td>
+                <td>${SID.escapeHtml(log.action)}</td>
+                <td style="font-size:11.5px">${SID.escapeHtml(log.targetType ? `${log.targetType}:${log.targetId}` : '-')}</td>
+                <td>${SID.escapeHtml(log.result)}</td>
+                <td>${SID.escapeHtml(log.note || '-')}</td>
+            </tr>`).join('') : '<tr><td colspan="6" class="sid-muted">Belum ada aktivitas.</td></tr>';
+    }
+
+    async function boot() {
+        const session = await SID.me();
+        if (!session) {
+            window.location.replace('/login.html');
+            return;
+        }
+        if (!session.user.admin) {
+            $('denied').hidden = false;
+            $('denied').textContent = `Akun ${session.user.email} bukan administrator BULTOK.`;
+            $('tabs').hidden = true;
+            document.querySelectorAll('[data-panel]').forEach((panel) => { panel.hidden = true; });
+            return;
+        }
+        $('who').innerHTML = `
+            ${session.user.photo ? `<img src="${SID.escapeHtml(session.user.photo)}" alt="">` : ''}
+            <div>
+                <div style="font-weight:700">${SID.escapeHtml(session.user.name)}</div>
+                <div class="sid-muted">${SID.escapeHtml(session.user.email)}</div>
+            </div>
+            <button class="sid-btn ghost sm" id="logout" type="button">Keluar</button>`;
+        $('logout').addEventListener('click', () => SID.logout());
+
+        document.querySelectorAll('.sid-tab').forEach((tab) => {
+            tab.addEventListener('click', () => showPanel(tab.getAttribute('data-tab')));
+        });
+
+        $('trxReload').addEventListener('click', loadTransactions);
+        $('trxSearch').addEventListener('input', () => {
+            clearTimeout(window.__trxTimer);
+            window.__trxTimer = setTimeout(loadTransactions, 300);
+        });
+        $('trxFilter').addEventListener('change', loadTransactions);
+        $('userReload').addEventListener('click', loadUsers);
+        $('userSearch').addEventListener('input', () => {
+            clearTimeout(window.__userTimer);
+            window.__userTimer = setTimeout(loadUsers, 300);
+        });
+
+        $('pkgCreate').addEventListener('click', async () => {
+            try {
+                await SID.api('/admin/packages', {
+                    body: {
+                        name: $('pkgName').value.trim(),
+                        days: Number($('pkgDays').value),
+                        price: Number($('pkgPrice').value)
+                    }
+                });
+                $('pkgName').value = '';
+                $('pkgDays').value = '';
+                $('pkgPrice').value = '';
+                await loadPackages();
+                SID.toast('Paket ditambahkan.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('keyCreate').addEventListener('click', async () => {
+            const email = $('keyUser').value.trim();
+            try {
+                const users = await SID.api(`/admin/users?q=${encodeURIComponent(email)}`);
+                const target = users.users.find((user) => user.email.toLowerCase() === email.toLowerCase());
+                if (!target) {
+                    SID.toast('Pengguna dengan email itu tidak ditemukan.', 'bad');
+                    return;
+                }
+                const created = await SID.api('/admin/api-keys', {
+                    body: { uid: target.id, name: $('keyName').value.trim() || 'Kunci OBS' }
+                });
+                $('newKeyBox').hidden = false;
+                $('newKeyValue').textContent = created.key;
+                await loadKeys();
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('trxClose').addEventListener('click', () => { $('trxModal').hidden = true; });
+        $('trxModal').addEventListener('click', (event) => {
+            if (event.target === $('trxModal')) {
+                $('trxModal').hidden = true;
+            }
+        });
+
+        $('trxConfirm').addEventListener('click', async () => {
+            if (!currentTransaction) return;
+            if (!window.confirm(`Konfirmasi pembayaran ${currentTransaction.id}? Paket akan langsung aktif.`)) {
+                return;
+            }
+            try {
+                await SID.api(`/admin/transactions/${currentTransaction.id}/confirm`, { body: {} });
+                $('trxModal').hidden = true;
+                await loadOverview();
+                await loadTransactions();
+                SID.toast('Pembayaran dikonfirmasi, paket aktif.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        $('trxReject').addEventListener('click', async () => {
+            if (!currentTransaction) return;
+            const field = $('rejectField');
+            if (field.hidden) {
+                field.hidden = false;
+                $('rejectReason').focus();
+                return;
+            }
+            const reason = $('rejectReason').value.trim();
+            if (!reason) {
+                SID.toast('Alasan penolakan wajib diisi.', 'bad');
+                return;
+            }
+            try {
+                await SID.api(`/admin/transactions/${currentTransaction.id}/reject`, { body: { reason } });
+                $('trxModal').hidden = true;
+                await loadOverview();
+                await loadTransactions();
+                SID.toast('Pembayaran ditolak.', 'ok');
+            } catch (err) {
+                SID.toast(err.message, 'bad');
+            }
+        });
+
+        await loadOverview();
+        showPanel('transactions');
+    }
+
+    boot().catch((err) => SID.toast(err.message, 'bad'));
+})();
+</script>
+</body>
+</html>
