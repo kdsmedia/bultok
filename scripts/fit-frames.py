@@ -1,157 +1,134 @@
 #!/usr/bin/env python3
-"""Hitung FRAME_LAYOUT paling presisi untuk tiap bingkai VIP.
+"""Hitung FRAME_LAYOUT presisi untuk tiap bingkai VIP.
 
-Foto profil digambar browser sebagai elips (border-radius 50%) selebar
-`--hole-w` dan setinggi `--hole-h`, berpusat di `--hole-x`/`--hole-y` persen
-kotak bingkai. Skrip ini mencari elips terkecil yang:
+Foto profil digambar browser sebagai elips (border-radius 50%). Elips itu harus
+menutup lubang wajah sampai ke logam (kalau tidak, latar terlihat sebagai celah),
+tetapi tidak boleh masuk ke celah desain di balik logam (sela antara cincin,
+dedaunan, dan pita) karena foto akan terlihat tembus di sana.
 
-  * menutup SELURUH lubang wajah (tidak ada latar yang tembus), dan
-  * tetap di dalam logam (tidak menyembul ke area transparan bingkai).
-
-Hasilnya dicetak sebagai tabel FRAME_LAYOUT siap tempel di public/index.html.
+Metode: dari pusat lubang ditembakkan 720 sinar. Tiap sudut dicatat
+    r1 = ujung area tembus pertama -> foto wajib mencapai r1 (kalau tidak: celah)
+    r2 = awal area tembus kedua    -> foto wajib berhenti sebelum r2 (kalau tidak: tembus)
+Lalu dicari elips terkecil yang memenuhi r1 <= r <= r2 pada semua sudut.
 
 Jalankan: python3 scripts/fit-frames.py
 """
 
 import math
-import re
-from collections import deque
-from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
-ROOT = Path(__file__).resolve().parent.parent
-FRAMES = ROOT / 'public' / 'frames'
-HOLE_ALPHA = 40
-TUCK = 1.0      # piksel: foto menyelip sedikit di bawah logam
-SAFETY = 1.5    # piksel: jarak aman ke area transparan
+from frame_geometry import enclosed, frame_path, load, read_layout
 
-
-def largest_component(mask):
-    """Ambil komponen terbesar: itu lubang wajah, sisanya celah tipis desain."""
-    height, width = mask.shape
-    seen = np.zeros_like(mask)
-    best = np.zeros_like(mask)
-    best_size = 0
-    for start_y, start_x in zip(*np.nonzero(mask)):
-        if seen[start_y, start_x]:
-            continue
-        queue = deque([(start_y, start_x)])
-        seen[start_y, start_x] = True
-        cells = []
-        while queue:
-            y, x = queue.popleft()
-            cells.append((y, x))
-            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                ny, nx = y + dy, x + dx
-                if 0 <= ny < height and 0 <= nx < width and mask[ny, nx] and not seen[ny, nx]:
-                    seen[ny, nx] = True
-                    queue.append((ny, nx))
-        if len(cells) > best_size:
-            best_size = len(cells)
-            best = np.zeros_like(mask)
-            ys, xs = zip(*cells)
-            best[list(ys), list(xs)] = True
-    return best
+ANGLES = 720
+OPAQUE = 200          # alpha >= ini dianggap logam padat
+TUCK = 3.5            # piksel: toleransi menyelip ke garis tipis desain
+MIN_GAP_SAMPLES = 10  # area tembus < 5 px dianggap garis tipis desain
+MAX_GAP = 3.5         # piksel: celah latar maksimum yang boleh tersisa
 
 
-def edge(mask):
-    """Piksel mask yang bersentuhan dengan piksel di luar mask."""
-    padded = np.pad(mask, 1, constant_values=False)
-    inner = padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2] & padded[1:-1, 2:]
-    return mask & ~inner
+def rays(alpha, cx, cy, max_radius):
+    """r1 (ujung tembus pertama) dan r2 (awal tembus lebar berikutnya)."""
+    angles = np.linspace(0, 2 * math.pi, ANGLES, endpoint=False)
+    radii = np.arange(0.5, max_radius, 0.5)
+    height, width = alpha.shape
+    r1 = np.full(ANGLES, np.nan)
+    r2 = np.full(ANGLES, np.nan)
+
+    for index, angle in enumerate(angles):
+        xs = np.clip(np.round(cx + math.cos(angle) * radii).astype(int), 0, width - 1)
+        ys = np.clip(np.round(cy + math.sin(angle) * radii).astype(int), 0, height - 1)
+        solid = alpha[ys, xs] >= OPAQUE
+        first_solid = int(np.argmax(solid)) if solid.any() else len(radii)
+        if first_solid > 0:
+            r1[index] = radii[min(first_solid, len(radii) - 1)]
+
+        position = first_solid
+        while position < len(radii):
+            while position < len(radii) and solid[position]:
+                position += 1
+            start = position
+            while position < len(radii) and not solid[position]:
+                position += 1
+            if position - start >= MIN_GAP_SAMPLES:
+                r2[index] = radii[start]
+                break
+    return angles, r1, r2
 
 
-def masks(path):
-    frame = np.asarray(Image.open(path).convert('RGBA'))
-    transparent = frame[..., 3] < HOLE_ALPHA
-    height, width = transparent.shape
-
-    outside = np.zeros_like(transparent)
-    queue = deque()
-    for x in range(width):
-        for y in (0, height - 1):
-            if transparent[y, x] and not outside[y, x]:
-                outside[y, x] = True
-                queue.append((y, x))
-    for y in range(height):
-        for x in (0, width - 1):
-            if transparent[y, x] and not outside[y, x]:
-                outside[y, x] = True
-                queue.append((y, x))
-    while queue:
-        y, x = queue.popleft()
-        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            ny, nx = y + dy, x + dx
-            if 0 <= ny < height and 0 <= nx < width and transparent[ny, nx] and not outside[ny, nx]:
-                outside[ny, nx] = True
-                queue.append((ny, nx))
-
-    hole = largest_component(transparent & ~outside)
-    return hole, outside
-
-
-def circle_centre(hole):
-    """Pusat lingkaran lubang dari baris terlebar (bawah terpotong pita)."""
-    widest = None
-    for y in np.nonzero(hole.any(axis=1))[0]:
-        xs = np.nonzero(hole[y])[0]
-        if xs.size < 20:
-            continue
-        if widest is None or xs.size > widest[3]:
-            widest = (y, xs.min(), xs.max(), xs.size)
-    if widest is None:
-        raise SystemExit('lubang tidak terdeteksi')
-    return (widest[1] + widest[2]) / 2.0 + 0.5, widest[0] + 0.5, (widest[2] - widest[1]) / 2.0
-
-
-def fit(hole, outside, cx, cy):
-    hole_y, hole_x = np.nonzero(edge(hole))
-    out_y, out_x = np.nonzero(edge(outside))
-
-    best = None
-    for offset_y in np.arange(-4.0, 4.5, 1.0):
-        for offset_x in np.arange(-4.0, 4.5, 1.0):
-            center_x, center_y = cx + offset_x, cy + offset_y
-            hole_u = (hole_x + 0.5 - center_x) ** 2
-            hole_v = (hole_y + 0.5 - center_y) ** 2
-            out_u = (out_x + 0.5 - center_x) ** 2
-            out_v = (out_y + 0.5 - center_y) ** 2
-            for ratio in np.arange(0.85, 1.16, 0.01):
-                inverse = 1.0 / (ratio * ratio)
-                need = float(np.max(hole_u + hole_v * inverse))
-                limit = float(np.min(out_u + out_v * inverse))
-                if limit - need < SAFETY * SAFETY:
+def search(alpha, centers, x_radii, y_radii, limit):
+    found = None
+    for cx, cy in centers:
+        angles, r1, r2 = rays(alpha, cx, cy, limit)
+        cos2 = np.cos(angles) ** 2
+        sin2 = np.sin(angles) ** 2
+        for rx in x_radii:
+            base = cos2 / (rx * rx)
+            for ry in y_radii:
+                radius = 1.0 / np.sqrt(base + sin2 / (ry * ry))
+                gap = np.clip(np.nan_to_num(r1 - radius, nan=0.0), 0, None)
+                bleed = np.clip(np.nan_to_num(radius - r2, nan=0.0), 0, None)
+                if gap.max() > MAX_GAP or bleed.max() > TUCK:
                     continue
-                rx = math.sqrt(need)
-                ry = rx * ratio
-                if best is None or rx * ry < best[0]:
-                    best = (rx * ry, rx, ry, center_x, center_y)
-    if best is None:
-        raise SystemExit('tidak ada elips yang aman')
-    _, rx, ry, center_x, center_y = best
-    return rx + TUCK, ry + TUCK, center_x, center_y
+                score = rx * ry
+                if found is None or score < found[0]:
+                    found = (score, cx, cy, rx, ry)
+    return found
 
 
 def main():
-    source = (ROOT / 'public' / 'index.html').read_text(encoding='utf-8')
-    table = re.search(r'const FRAME_LAYOUT = \{(.*?)\n        \};', source, re.S)
-    if not table:
-        raise SystemExit('FRAME_LAYOUT tidak ditemukan')
-    tiers = [int(tier) for tier in re.findall(r'(\d+): \{', table.group(1))]
+    layout = read_layout()
 
     print('const FRAME_LAYOUT = {')
-    for tier in sorted(tiers):
-        hole, outside = masks(FRAMES / ('vip%d.png' % tier))
-        height, width = hole.shape
-        cx, cy, radius = circle_centre(hole)
-        rx, ry, center_x, center_y = fit(hole, outside, cx, cy)
+    for tier in sorted(layout):
+        frame, transparent = load(frame_path(tier))
+        _, hole = enclosed(transparent)
+        height, width = transparent.shape
+        alpha = frame[..., 3].astype(np.int32)
+        limit = max(width, height) * 0.7
+
+        ys, xs = np.nonzero(hole)
+        cx0, cy0 = xs.mean(), ys.mean()
+
+        coarse = [
+            (cx0 + dx, cy0 + dy)
+            for dy in np.arange(-6.0, 6.5, 2.0)
+            for dx in np.arange(-6.0, 6.5, 2.0)
+        ]
+        best = search(alpha, coarse, np.arange(108.0, 161.0, 2.0), np.arange(108.0, 156.0, 2.0), limit)
+
+        if best is not None:
+            _, cx, cy, rx, ry = best
+            fine = [
+                (cx + dx, cy + dy)
+                for dy in np.arange(-2.0, 2.25, 0.5)
+                for dx in np.arange(-2.0, 2.25, 0.5)
+            ]
+            refined = search(
+                alpha, fine,
+                np.arange(rx - 2.5, rx + 2.75, 0.5),
+                np.arange(ry - 2.5, ry + 2.75, 0.5),
+                limit,
+            )
+            if refined is not None:
+                best = refined
+
+        if best is None:
+            print('    // vip%d: tidak ada elips yang pas' % tier)
+            continue
+
+        _, cx, cy, rx, ry = best
         print(
-            '    %d: { w: %.1f, h: %.1f, x: %.2f, y: %.2f },   // lubang r=%.1f px'
-            % (tier, 2 * rx / width * 100, 2 * ry / height * 100,
-               center_x / width * 100, center_y / height * 100, radius)
+            '    %d: { w: %.1f, h: %.1f, x: %.2f, y: %.2f },'
+            % (
+                tier,
+                2 * (rx + TUCK) / width * 100,
+                2 * (ry + TUCK) / height * 100,
+                cx / width * 100,
+                cy / height * 100,
+            )
         )
+        print('#   vip%d: elips %.2fx%.2f px di (%.1f, %.1f)' % (tier, rx, ry, cx, cy))
     print('};')
 
 

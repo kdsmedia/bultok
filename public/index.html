@@ -1266,6 +1266,20 @@
             filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.55));
             z-index: 2;
         }
+        .music-player-shell {
+            position: fixed;
+            left: -9999px;
+            top: 0;
+            width: 200px;
+            height: 200px;
+            opacity: 0;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .music-player-shell iframe {
+            border: 0;
+        }
     </style>
 </head>
 <body>
@@ -1313,6 +1327,7 @@
             <button type="button" class="sp-tab active" data-tab="live">Live</button>
             <button type="button" class="sp-tab" data-tab="greet">Sambutan</button>
             <button type="button" class="sp-tab" data-tab="voice">Suara</button>
+            <button type="button" class="sp-tab" data-tab="music">Musik</button>
             <button type="button" class="sp-tab" data-tab="stats">Statistik</button>
         </div>
 
@@ -1494,6 +1509,45 @@
 
             </div>
 
+            <div class="sp-pane" data-pane="music">
+            <div class="sp-card">
+                <div class="sp-card-head">
+                    <span>Musik Latar (YouTube)</span>
+                    <span class="sp-card-badge off" id="musicBadge">Mati</span>
+                </div>
+
+                <label class="sp-label" for="musicUrl">URL YouTube</label>
+                <div class="sp-field" id="musicUrlField">
+                    <input type="text" id="musicUrl" placeholder="https://youtu.be/..." autocomplete="off" spellcheck="false" />
+                </div>
+                <p class="sp-error" id="musicError">URL YouTube tidak valid.</p>
+
+                <div class="sp-mini-row">
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="musicSaveUrl">Simpan URL</button>
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="musicTest">Tes Putar</button>
+                </div>
+
+                <label class="sp-switch compact" for="musicToggle">
+                    <input type="checkbox" id="musicToggle" />
+                    <span class="sp-track"><span class="sp-thumb"></span></span>
+                    <span class="sp-switch-text">Musik latar (ON/OFF)</span>
+                </label>
+
+                <div class="sp-slider">
+                    <span>Volume musik</span>
+                    <input type="range" id="musicVolume" min="0" max="100" step="1" value="60" />
+                    <b id="musicVolumeValue">60%</b>
+                </div>
+
+                <div class="sp-mini-row">
+                    <button type="button" class="sp-btn sp-btn-primary sp-btn-mini" id="musicSaveAll">Simpan Pengaturan</button>
+                    <button type="button" class="sp-btn sp-btn-ghost sp-btn-mini" id="musicReset">Reset Pengaturan</button>
+                </div>
+
+                <p class="sp-note" id="musicNote">Musik diputar lewat pemutar YouTube resmi (IFrame Player API).</p>
+            </div>
+            </div>
+
             <div class="sp-pane" data-pane="stats">
             <div class="sp-card">
                 <div class="sp-card-head">
@@ -1518,6 +1572,10 @@
         </div>
 
         <p class="sp-note">Tekan <b>F</b> atau klik tombol di pojok kanan bawah untuk layar penuh.</p>
+    </div>
+
+    <div class="music-player-shell" id="musicPlayerShell" aria-hidden="true">
+        <div id="musicPlayer"></div>
     </div>
 
     <script src="welcome.js?v=7"></script>
@@ -1597,6 +1655,515 @@
         document.getElementById('outputVolume').addEventListener('input', (event) => {
             applyOutputVolume(event.target.value);
         });
+
+        // ---------- Musik latar YouTube ----------
+        const MUSIC_KEY = 'bultok:music';
+        const MUSIC_DEFAULT = { url: '', videoId: '', on: false, volume: 60 };
+        const MUSIC_MESSAGES = {
+            2: 'URL video tidak valid.',
+            5: 'Pemutar HTML5 gagal di perangkat ini.',
+            100: 'Video tidak ditemukan, sudah dihapus, atau privat.',
+            101: 'Pemilik video tidak mengizinkan pemutaran di luar YouTube.',
+            150: 'Pemilik video tidak mengizinkan pemutaran di luar YouTube.'
+        };
+        const WELCOME_DEFAULT_SETTINGS = {
+            enabled: true,
+            random: true,
+            onRejoin: false,
+            delay: 0,
+            antiDuplicate: true,
+            chat: true,
+            voice: true,
+            joinSound: true,
+            overlayText: false,
+            voiceEngine: 'browser',
+            voiceGender: 'random',
+            voiceName: '',
+            volume: 100,
+            rate: 1,
+            pitch: 1,
+            chatGapMs: 1200,
+            maxQueue: 6
+        };
+
+        let musicState = { ...MUSIC_DEFAULT };
+        let musicPlayer = null;
+        let musicApiLoading = false;
+        let musicApiReady = false;
+        let musicWantsPlay = false;
+
+        function clampMusicVolume(value) {
+            if (value === null || value === undefined || value === '') {
+                return MUSIC_DEFAULT.volume;
+            }
+            const number = Number(value);
+            if (!Number.isFinite(number)) {
+                return MUSIC_DEFAULT.volume;
+            }
+            return Math.min(Math.max(Math.round(number), 0), 100);
+        }
+
+        // Menerima URL youtu.be, /watch?v=, /shorts/, /embed/, /live/ dan ID polos.
+        function parseYouTubeId(input) {
+            const text = String(input === null || input === undefined ? '' : input).trim();
+            if (!text) {
+                return '';
+            }
+            if (/^[A-Za-z0-9_-]{11}$/.test(text)) {
+                return text;
+            }
+            const patterns = [
+                /youtu\.be\/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/,
+                /youtube\.com\/watch\?(?:[^#]*&)?v=([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/,
+                /youtube\.com\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/,
+                /youtube-nocookie\.com\/(?:embed|v)\/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/
+            ];
+            for (const pattern of patterns) {
+                const match = pattern.exec(text);
+                if (match) {
+                    return match[1];
+                }
+            }
+            return '';
+        }
+
+        function readMusicSettings() {
+            let raw = null;
+            try {
+                raw = JSON.parse(localStorage.getItem(MUSIC_KEY) || 'null');
+            } catch (err) {
+                raw = null;
+            }
+            if (!raw || typeof raw !== 'object') {
+                return { ...MUSIC_DEFAULT };
+            }
+            const url = typeof raw.url === 'string' ? raw.url.slice(0, 400) : '';
+            const videoId = parseYouTubeId(raw.videoId || url);
+            return {
+                url: url || (videoId ? `https://youtu.be/${videoId}` : ''),
+                videoId,
+                on: raw.on === true && Boolean(videoId),
+                volume: clampMusicVolume(raw.volume)
+            };
+        }
+
+        function saveMusicSettings() {
+            try {
+                localStorage.setItem(MUSIC_KEY, JSON.stringify(musicState));
+            } catch (err) {
+                /* localStorage bisa diblokir di OBS, musik tetap jalan */
+            }
+        }
+
+        function musicElements() {
+            return {
+                url: document.getElementById('musicUrl'),
+                error: document.getElementById('musicError'),
+                toggle: document.getElementById('musicToggle'),
+                volume: document.getElementById('musicVolume'),
+                volumeValue: document.getElementById('musicVolumeValue'),
+                badge: document.getElementById('musicBadge'),
+                note: document.getElementById('musicNote')
+            };
+        }
+
+        function showMusicError(message) {
+            const el = musicElements();
+            if (!el.error) {
+                return;
+            }
+            if (message) {
+                el.error.textContent = message;
+                el.error.classList.add('show');
+            } else {
+                el.error.classList.remove('show');
+            }
+        }
+
+        function updateMusicUi() {
+            const el = musicElements();
+            if (el.url) {
+                el.url.value = musicState.url;
+            }
+            if (el.toggle) {
+                el.toggle.checked = musicState.on;
+            }
+            if (el.volume) {
+                el.volume.value = String(musicState.volume);
+            }
+            if (el.volumeValue) {
+                el.volumeValue.textContent = `${musicState.volume}%`;
+            }
+            if (el.badge) {
+                el.badge.textContent = musicState.on ? 'Aktif' : 'Mati';
+                el.badge.classList.toggle('off', !musicState.on);
+            }
+            if (el.note) {
+                if (!musicState.videoId) {
+                    el.note.textContent = 'Tempel URL YouTube lalu tekan Simpan URL.';
+                } else if (musicState.on) {
+                    el.note.textContent = 'Musik diputar lewat pemutar YouTube resmi.';
+                } else {
+                    el.note.textContent = 'Musik siap diputar. Tekan ON untuk mulai.';
+                }
+            }
+        }
+
+        function loadYouTubeApi() {
+            if (window.YT && typeof window.YT.Player === 'function') {
+                musicApiReady = true;
+                return;
+            }
+            if (musicApiLoading || document.getElementById('youtubeIframeApi')) {
+                return;
+            }
+            musicApiLoading = true;
+            const script = document.createElement('script');
+            script.id = 'youtubeIframeApi';
+            script.src = 'https://www.youtube.com/iframe_api';
+            script.async = true;
+            script.onerror = () => {
+                musicApiLoading = false;
+                showMusicError('Gagal memuat pemutar YouTube. Periksa koneksi internet.');
+            };
+            document.head.appendChild(script);
+        }
+
+        window.onYouTubeIframeAPIReady = function () {
+            musicApiReady = true;
+            musicApiLoading = false;
+            if (musicWantsPlay) {
+                playMusic();
+            }
+        };
+
+        function musicPlayerVideoId() {
+            if (!musicPlayer || typeof musicPlayer.getVideoData !== 'function') {
+                return '';
+            }
+            const data = musicPlayer.getVideoData() || {};
+            return data.video_id || '';
+        }
+
+        function createMusicPlayer(videoId) {
+            if (musicPlayer || !musicApiReady || !videoId) {
+                return musicPlayer;
+            }
+            musicPlayer = new window.YT.Player('musicPlayer', {
+                height: '200',
+                width: '200',
+                videoId,
+                playerVars: {
+                    autoplay: 0,
+                    controls: 0,
+                    disablekb: 1,
+                    fs: 0,
+                    modestbranding: 1,
+                    playsinline: 1,
+                    rel: 0,
+                    loop: 1,
+                    playlist: videoId,
+                    origin: location.origin
+                },
+                events: {
+                    onReady: function () {
+                        if (!musicPlayer || typeof musicPlayer.setVolume !== 'function') {
+                            return;
+                        }
+                        musicPlayer.setVolume(musicState.volume);
+                        if (musicState.on) {
+                            musicPlayer.playVideo();
+                        }
+                    },
+                    onStateChange: function (event) {
+                        if (!window.YT || !musicState.on) {
+                            return;
+                        }
+                        if (event.data === window.YT.PlayerState.ENDED) {
+                            musicPlayer.playVideo();
+                        }
+                    },
+                    onError: function (event) {
+                        const message = MUSIC_MESSAGES[event.data] || `Musik gagal diputar (kode ${event.data}).`;
+                        showMusicError(message);
+                        musicWantsPlay = false;
+                    }
+                }
+            });
+            return musicPlayer;
+        }
+
+        function playMusic() {
+            if (!musicState.on || !musicState.videoId) {
+                return;
+            }
+            if (!musicApiReady) {
+                musicWantsPlay = true;
+                loadYouTubeApi();
+                return;
+            }
+            const player = createMusicPlayer(musicState.videoId);
+            if (!player) {
+                musicWantsPlay = true;
+                return;
+            }
+            musicWantsPlay = false;
+            if (typeof player.setVolume === 'function') {
+                player.setVolume(musicState.volume);
+            }
+            const current = musicPlayerVideoId();
+            if (current && current !== musicState.videoId && typeof player.loadVideoById === 'function') {
+                player.loadVideoById(musicState.videoId);
+                return;
+            }
+            if (typeof player.playVideo === 'function') {
+                player.playVideo();
+            }
+        }
+
+        function stopMusic() {
+            musicWantsPlay = false;
+            if (!musicPlayer || typeof musicPlayer.pauseVideo !== 'function') {
+                return;
+            }
+            try {
+                musicPlayer.pauseVideo();
+            } catch (err) {
+                /* pemutar belum siap */
+            }
+        }
+
+        function setMusicOn(on) {
+            musicState.on = Boolean(on) && Boolean(musicState.videoId);
+            if (musicState.on) {
+                showMusicError('');
+                playMusic();
+            } else {
+                stopMusic();
+            }
+            updateMusicUi();
+        }
+
+        function commitMusicUrl(rawValue) {
+            const url = String(rawValue || '').trim();
+            const videoId = parseYouTubeId(url);
+            if (!videoId) {
+                showMusicError('URL YouTube tidak valid. Contoh: https://youtu.be/WA0d9LV7FnQ');
+                return false;
+            }
+            const changed = videoId !== musicState.videoId;
+            musicState.url = url;
+            musicState.videoId = videoId;
+            showMusicError('');
+            if (changed && musicState.on) {
+                stopMusic();
+                playMusic();
+            }
+            updateMusicUi();
+            return true;
+        }
+
+        // Bunyi browser dikunci sampai ada gestur pengguna; coba lanjutkan musik sekali.
+        function resumeMusicOnGesture() {
+            if (!musicState.on || !musicState.videoId || !musicPlayer) {
+                return;
+            }
+            const state = typeof musicPlayer.getPlayerState === 'function' ? musicPlayer.getPlayerState() : -1;
+            if (window.YT && state !== window.YT.PlayerState.PLAYING) {
+                playMusic();
+            }
+        }
+
+        function resetAllSettings() {
+            const ok = window.confirm('Hapus semua pengaturan tersimpan dan kembalikan ke default?');
+            if (!ok) {
+                return;
+            }
+
+            musicState = { ...MUSIC_DEFAULT };
+            stopMusic();
+            if (musicPlayer && typeof musicPlayer.stopVideo === 'function') {
+                try {
+                    musicPlayer.stopVideo();
+                } catch (err) {
+                    /* pemutar belum siap */
+                }
+            }
+
+            try {
+                const keys = [];
+                for (let index = 0; index < localStorage.length; index += 1) {
+                    const key = localStorage.key(index);
+                    if (key && key.indexOf('bultok:') === 0) {
+                        keys.push(key);
+                    }
+                }
+                keys.forEach((key) => localStorage.removeItem(key));
+            } catch (err) {
+                /* localStorage bisa diblokir */
+            }
+
+            lastUsername = null;
+            const usernameField = document.getElementById('usernameInput');
+            if (usernameField) {
+                usernameField.value = '';
+            }
+            if (backgroundSelect) {
+                backgroundSelect.value = 'bg/bg0.jpeg';
+            }
+            if (enableBackground) {
+                enableBackground.checked = true;
+                applyBackground();
+            }
+            applyOutputVolume(DEFAULT_OUTPUT_VOLUME, { save: false });
+
+            const toggles = {
+                welcomeEnabled: true,
+                welcomeRandom: true,
+                welcomeRejoin: false,
+                welcomeAntiDuplicate: true,
+                welcomeChat: true,
+                welcomeOverlay: false,
+                welcomeVoice: true,
+                welcomeJoinSound: true
+            };
+            Object.keys(toggles).forEach((id) => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.checked = toggles[id];
+                }
+            });
+            const engine = document.getElementById('welcomeEngine');
+            if (engine) {
+                engine.value = WELCOME_DEFAULT_SETTINGS.voiceEngine;
+            }
+            const voiceName = document.getElementById('welcomeVoiceName');
+            if (voiceName) {
+                voiceName.value = '';
+            }
+            document.querySelectorAll('#welcomeGender button').forEach((button) => {
+                button.classList.toggle('active', button.dataset.gender === WELCOME_DEFAULT_SETTINGS.voiceGender);
+            });
+            const sliders = [
+                ['welcomeVolume', 'welcomeVolumeValue', WELCOME_DEFAULT_SETTINGS.volume, (value) => `${Math.round(value)}%`],
+                ['welcomeRate', 'welcomeRateValue', WELCOME_DEFAULT_SETTINGS.rate, (value) => `${Number(value).toFixed(1)}x`],
+                ['welcomePitch', 'welcomePitchValue', WELCOME_DEFAULT_SETTINGS.pitch, (value) => Number(value).toFixed(1)]
+            ];
+            sliders.forEach(([id, labelId, value, format]) => {
+                const slider = document.getElementById(id);
+                const label = document.getElementById(labelId);
+                if (slider) {
+                    slider.value = String(value);
+                }
+                if (label) {
+                    label.textContent = format(value);
+                }
+            });
+            const delay = document.getElementById('welcomeDelay');
+            if (delay) {
+                delay.value = String(WELCOME_DEFAULT_SETTINGS.delay);
+            }
+            const maxQueue = document.getElementById('welcomeMaxQueue');
+            if (maxQueue) {
+                maxQueue.value = String(WELCOME_DEFAULT_SETTINGS.maxQueue);
+            }
+
+            sendMessage({ type: 'welcome-set', settings: { ...WELCOME_DEFAULT_SETTINGS } });
+            sendMessage({ type: 'welcome-reset' });
+
+            showMusicError('');
+            updateMusicUi();
+            setStatus('Semua pengaturan direset ke default', false);
+        }
+
+        function wireMusicControls() {
+            const el = musicElements();
+
+            if (el.url) {
+                el.url.addEventListener('input', () => showMusicError(''));
+                el.url.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        if (commitMusicUrl(el.url.value)) {
+                            saveMusicSettings();
+                        }
+                    }
+                });
+            }
+
+            const saveUrl = document.getElementById('musicSaveUrl');
+            if (saveUrl) {
+                saveUrl.addEventListener('click', () => {
+                    if (commitMusicUrl(el.url ? el.url.value : '')) {
+                        saveMusicSettings();
+                        setStatus('URL musik disimpan', false);
+                    }
+                });
+            }
+
+            const test = document.getElementById('musicTest');
+            if (test) {
+                test.addEventListener('click', () => {
+                    if (!commitMusicUrl(el.url ? el.url.value : '')) {
+                        return;
+                    }
+                    musicState.on = true;
+                    showMusicError('');
+                    playMusic();
+                    updateMusicUi();
+                });
+            }
+
+            if (el.toggle) {
+                el.toggle.addEventListener('change', () => setMusicOn(el.toggle.checked));
+            }
+
+            if (el.volume) {
+                el.volume.addEventListener('input', () => {
+                    musicState.volume = clampMusicVolume(el.volume.value);
+                    if (el.volumeValue) {
+                        el.volumeValue.textContent = `${musicState.volume}%`;
+                    }
+                    if (musicPlayer && typeof musicPlayer.setVolume === 'function') {
+                        musicPlayer.setVolume(musicState.volume);
+                    }
+                });
+            }
+
+            const saveAll = document.getElementById('musicSaveAll');
+            if (saveAll) {
+                saveAll.addEventListener('click', () => {
+                    const input = el.url ? el.url.value : musicState.url;
+                    if (input.trim() && !commitMusicUrl(input)) {
+                        return;
+                    }
+                    saveMusicSettings();
+                    setStatus('Pengaturan musik disimpan', false);
+                });
+            }
+
+            const reset = document.getElementById('musicReset');
+            if (reset) {
+                reset.addEventListener('click', resetAllSettings);
+            }
+
+            document.addEventListener('pointerdown', resumeMusicOnGesture, { once: true });
+            document.addEventListener('keydown', resumeMusicOnGesture, { once: true });
+        }
+
+        function initMusic() {
+            musicState = readMusicSettings();
+            wireMusicControls();
+            updateMusicUi();
+            if (musicState.on) {
+                loadYouTubeApi();
+                playMusic();
+            }
+        }
+
+        initMusic();
+
+
 
         function sendMessage(payload) {
             if (ws && ws.readyState === WebSocket.OPEN) {
@@ -2325,11 +2892,11 @@
         // Ukuran lubang (elips) tiap bingkai dalam persen kotak bingkai; lubang
         // selalu di tengah kanvas. Diukur dengan scripts/measure-frames.py.
         const FRAME_LAYOUT = {
-            1: { w: 49.3, h: 52.3, x: 50.1, y: 49.12 },
-            2: { w: 49.2, h: 51.7, x: 50.1, y: 49.51 },
-            3: { w: 48.5, h: 49.5, x: 50.1, y: 50.49 },
-            4: { w: 50.1, h: 53.6, x: 50.1, y: 49.51 },
-            5: { w: 50.5, h: 52.0, x: 50.1, y: 49.51 }
+            1: { w: 53.1, h: 49.6, x: 49.98, y: 49.82 },
+            2: { w: 58.6, h: 48.0, x: 49.98, y: 49.86 },
+            3: { w: 49.2, h: 49.2, x: 50.00, y: 50.63 },
+            4: { w: 51.6, h: 51.6, x: 50.01, y: 48.73 },
+            5: { w: 58.2, h: 47.3, x: 49.98, y: 49.79 }
         };
         // Templat foto berbingkai: jadi cetakan untuk tiap pengirim hadiah
         const bigPhotoTemplate = document.getElementById('bigPhoto');

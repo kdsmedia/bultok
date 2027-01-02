@@ -8,3 +8,6 @@ IMG_*.jpeg
 
 # status runtime sambutan + cache suara TTS
 data/
+
+# cache python untuk skrip bingkai
+__pycache__/
