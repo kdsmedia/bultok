@@ -49,17 +49,20 @@
         .col > .sid-card, .main > .sid-card { min-width: 0; }
         @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
 
-        /* status langganan */
-        .status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
-        .status-main { min-width: 200px; }
-        .status-name { font-size: 17px; font-weight: 800; letter-spacing: 0.2px; margin-top: 8px; }
-        .status-meta { font-size: 12px; color: var(--sid-muted); margin-top: 3px; }
-        .stats { display: grid; grid-template-columns: repeat(3, minmax(88px, auto)); gap: 8px 20px; }
-        .stat .k { font-size: 9.5px; letter-spacing: 0.9px; text-transform: uppercase; color: var(--sid-muted); }
-        .stat .v { font-size: 14.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
-        .stat .v small { font-size: 11px; font-weight: 600; color: var(--sid-muted); }
+        /* status langganan: satu baris tipis, lebar mengikuti kartu */
+        #subscriptionCard { padding: 12px 16px; }
+        #subscriptionCard .card-title { margin-bottom: 8px; }
+        .status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+        .status .sid-badge { padding: 3px 9px; font-size: 9.5px; }
+        .status-main { flex: 1 1 auto; min-width: 140px; }
+        .status-name { font-size: 14px; font-weight: 800; letter-spacing: 0.2px; }
+        .status-meta { font-size: 11px; line-height: 1.5; color: var(--sid-muted); }
+        .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; }
+        .stat .k { font-size: 9px; letter-spacing: 0.7px; text-transform: uppercase; color: var(--sid-muted); }
+        .stat .v { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .stat .v small { font-size: 10px; font-weight: 600; color: var(--sid-muted); }
         .progress {
-            margin-top: 14px; height: 5px; border-radius: 999px;
+            margin-top: 9px; height: 3px; border-radius: 999px;
             background: rgba(255, 255, 255, 0.07); overflow: hidden;
         }
         .progress span {
@@ -67,8 +70,8 @@
             background: linear-gradient(90deg, var(--sid-accent), var(--sid-ok));
         }
         .status-note {
-            margin-top: 12px; padding-top: 10px; border-top: 1px dashed rgba(255, 255, 255, 0.07);
-            font-size: 12px; color: var(--sid-muted);
+            margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255, 255, 255, 0.07);
+            font-size: 11px; color: var(--sid-muted);
         }
         .status-note b { color: var(--sid-text); }
 
@@ -105,11 +108,10 @@
         @media (max-width: 560px) {
             .main { padding: 14px 12px; gap: 12px; }
             .topbar-in { padding: 8px 12px; }
-            /* angka status jadi baris label-nilai supaya tidak berdesakan */
-            .stats { grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; }
-            .stat { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.07); }
-            .stat:last-child { border-bottom: 0; }
-            .stat .v { font-size: 13.5px; }
+            /* statistik tetap satu baris; yang paling jarang dibaca disembunyikan */
+            .status-main { min-width: 0; }
+            .stats { gap: 2px 14px; }
+            .stat-mulai { display: none; }
             .c-id, .c-date { display: none; }
             /* riwayat jadi baris dua tingkat supaya tidak perlu digeser */
             .dash table.sid-table thead { display: none; }
@@ -279,14 +281,14 @@
         if (status.state === 'AKTIF') {
             body = `
                 <div class="status">
+                    <span class="sid-badge ok">Aktif</span>
                     <div class="status-main">
-                        <span class="sid-badge ok">Aktif</span>
                         <div class="status-name">${esc(status.package.name)}</div>
                         <div class="status-meta">${status.package.days} hari &middot; ${SID.rupiah(status.package.price)}</div>
                     </div>
                     <div class="stats">
-                        <div class="stat"><div class="k">Sisa aktif</div><div class="v">${status.remainingDays} <small>hari</small></div></div>
-                        <div class="stat"><div class="k">Mulai</div><div class="v">${SID.dateOnly(status.startedAt)}</div></div>
+                        <div class="stat"><div class="k">Sisa</div><div class="v">${status.remainingDays} <small>hari</small></div></div>
+                        <div class="stat stat-mulai"><div class="k">Mulai</div><div class="v">${SID.dateOnly(status.startedAt)}</div></div>
                         <div class="stat"><div class="k">Berakhir</div><div class="v">${SID.dateOnly(status.endsAt)}</div></div>
                     </div>
                 </div>
@@ -308,8 +310,8 @@
                 : '';
             body = `
                 <div class="status">
+                    ${SID.badge(status.state)}
                     <div class="status-main">
-                        ${SID.badge(status.state)}
                         <div class="status-name">Belum aktif</div>
                         <div class="status-meta">${esc(explain)}</div>
                     </div>
