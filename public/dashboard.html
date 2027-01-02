@@ -97,6 +97,25 @@
         .plan-card .pprice { font-size: 12px; font-weight: 800; color: var(--sid-gold); font-variant-numeric: tabular-nums; }
         .plan-card .sid-btn { width: 100%; margin-top: 3px; padding: 6px 8px; font-size: 11.5px; border-radius: 9px; }
 
+        /* minicard game interaktif */
+        .games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .game-card {
+            display: flex; flex-direction: column; align-items: center; gap: 3px;
+            padding: 9px 7px; border-radius: 12px; text-align: center; cursor: pointer;
+            background: rgba(255, 255, 255, 0.03); border: 1px solid var(--sid-line);
+            color: inherit; font: inherit;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .game-card:hover, .game-card:focus-visible {
+            border-color: rgba(56, 214, 255, 0.45); background: rgba(56, 214, 255, 0.07);
+        }
+        .game-card .ico {
+            font-size: 16px; line-height: 1.1;
+            font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif;
+        }
+        .game-card .gname { font-size: 10.5px; font-weight: 700; line-height: 1.25; }
+        .game-card .soon { font-size: 8.5px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--sid-muted); }
+
         /* pembayaran */
         .pay { display: grid; grid-template-columns: 182px minmax(0, 1fr); gap: 16px; align-items: start; }
         @media (max-width: 620px) { .pay { grid-template-columns: 1fr; } }
@@ -175,6 +194,11 @@
             <div class="sid-card">
                 <h3 class="card-title">Pilih paket</h3>
                 <div class="plans" id="packages"><p class="sid-muted">Memuat paket...</p></div>
+            </div>
+
+            <div class="sid-card">
+                <h3 class="card-title">Game interaktif</h3>
+                <div class="games" id="games"></div>
             </div>
 
             <div class="sid-card" id="paymentCard" hidden>
@@ -256,6 +280,16 @@
     const esc = SID.escapeHtml;
 
     const MEDALS = ['🥇', '🥈', '🥉'];
+
+    // Daftar game yang tampil di dashboard; tambah atau ganti nama di sini.
+    const GAMES = [
+        { icon: '🎡', name: 'Roda Keberuntungan' },
+        { icon: '🎯', name: 'Tebak Angka' },
+        { icon: '✊', name: 'Suit Jempol' },
+        { icon: '🧠', name: 'Kuis Kilat' },
+        { icon: '💣', name: 'Bom Waktu' },
+        { icon: '🎲', name: 'Dadu Hoki' }
+    ];
 
     const SHORT_STATUS = {
         BERHASIL: 'Lunas',
@@ -348,6 +382,21 @@
             </div>`).join('');
         box.querySelectorAll('[data-buy]').forEach((button) => {
             button.addEventListener('click', () => buy(button.getAttribute('data-buy'), button));
+        });
+    }
+
+    function renderGames() {
+        const box = $('games');
+        box.innerHTML = GAMES.map((game) => `
+            <button class="game-card" type="button" data-game="${esc(game.name)}">
+                <span class="ico">${game.icon}</span>
+                <span class="gname">${esc(game.name)}</span>
+                <span class="soon">Segera</span>
+            </button>`).join('');
+        box.querySelectorAll('[data-game]').forEach((button) => {
+            button.addEventListener('click', () => {
+                SID.toast(`Game ${button.getAttribute('data-game')} segera hadir.`, 'info');
+            });
         });
     }
 
@@ -553,6 +602,7 @@
             $('packages').closest('.sid-card').prepend(alert);
         }
 
+        renderGames();
         await loadHistory();
         await loadKeys();
 
