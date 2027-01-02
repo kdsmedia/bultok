@@ -5,7 +5,69 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>BULTOK - Login Google</title>
     <link rel="stylesheet" href="/app/ui.css">
+    <link rel="icon" href="/icon/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icon/icon-32.png">
+    <link rel="apple-touch-icon" href="/icon/icon-180.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#0b1a2e">
+
     <style>
+        /* Splashscreen: ikon aplikasi tampil sebentar lalu memudar sendiri
+           (murni CSS, jadi tetap hilang walau JavaScript gagal). */
+        #splash {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            display: grid;
+            place-items: center;
+            background:
+                radial-gradient(900px 520px at 50% 35%, rgba(53, 214, 255, 0.16), transparent 62%),
+                #070b14;
+            animation: splashFade 420ms ease 950ms forwards;
+        }
+        #splash .splash-inner { display: grid; justify-items: center; gap: 18px; }
+        #splash img {
+            width: 132px;
+            height: 132px;
+            border-radius: 30px;
+            filter: drop-shadow(0 26px 40px rgba(53, 214, 255, 0.28));
+            animation: splashPop 700ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+        }
+        #splash .splash-name {
+            font-size: 22px;
+            font-weight: 900;
+            letter-spacing: 8px;
+            color: #eaf2ff;
+            padding-left: 8px;
+            animation: splashRise 700ms ease 120ms both;
+        }
+        #splash .splash-sub {
+            font-size: 11.5px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: #6f88a8;
+            animation: splashRise 700ms ease 200ms both;
+        }
+        #splash .splash-bar {
+            width: 132px;
+            height: 3px;
+            border-radius: 999px;
+            overflow: hidden;
+            background: rgba(255, 255, 255, 0.08);
+            margin-top: 4px;
+        }
+        #splash .splash-bar span {
+            display: block;
+            height: 100%;
+            width: 40%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, transparent, #35d6ff, #7c5cff, transparent);
+            animation: splashSweep 950ms ease-in-out infinite;
+        }
+        @keyframes splashPop { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: scale(1); } }
+        @keyframes splashRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        @keyframes splashSweep { from { transform: translateX(-110%); } to { transform: translateX(360%); } }
+        @keyframes splashFade { to { opacity: 0; visibility: hidden; pointer-events: none; } }
         .hero { display: grid; gap: 18px; grid-template-columns: 1.15fr 0.85fr; align-items: center; }
         .hero h2 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.4px; }
         .hero h2 span { background: linear-gradient(120deg, #9af0ff, var(--sid-accent) 45%, var(--sid-accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -16,9 +78,17 @@
     </style>
 </head>
 <body class="sid">
+<div id="splash" aria-hidden="true">
+    <div class="splash-inner">
+        <img src="/icon/icon-512.png" alt="" width="132" height="132">
+        <div class="splash-name">BULTOK</div>
+        <div class="splash-sub">Overlay Live TikTok</div>
+        <div class="splash-bar"><span></span></div>
+    </div>
+</div>
 <div class="sid-wrap">
     <div class="sid-brand">
-        <div class="sid-logo">B</div>
+        <img class="sid-logo" src="/icon/icon-192.png" alt="BULTOK" width="46" height="46">
         <div>
             <h1>BULTOK</h1>
             <p>Overlay live TikTok - konektor hadiah, sambutan otomatis, dan musik</p>

@@ -143,7 +143,19 @@ async function main() {
         assert.strictEqual(firstTransaction.amount, 25000);
         assert.strictEqual(firstTransaction.status, 'MENUNGGU_PEMBAYARAN');
         assert.strictEqual(firstTransaction.packageDays, 7);
-        assert.ok(result.body.payments.configured === false, 'QRIS belum dikonfigurasi, harus dilaporkan apa adanya');
+        assert.strictEqual(result.body.payments.configured, true, 'QRIS merchant harus siap dipakai');
+        assert.strictEqual(result.body.payments.mode, 'local');
+
+        // QRIS dinamis: nominal disisipkan server, CRC sah, tag 54 sesuai harga paket.
+        const payload = result.body.transaction.payment.qrString;
+        assert.ok(payload, 'transaksi harus punya payload QRIS');
+        const qris = require('../lib/payments/qris-payload');
+        assert.strictEqual(qris.verify(payload).ok, true, 'CRC payload QRIS harus sah');
+        const fields = qris.parseTlv(payload.replace(/6304[0-9A-F]{4}$/, ''));
+        const amountTag = fields.find((field) => field.tag === '54');
+        assert.ok(amountTag, 'tag 54 (nominal) harus ada');
+        assert.strictEqual(amountTag.value, '25000', 'nominal QRIS harus sama dengan harga paket');
+        assert.strictEqual(payload.replace(/6304[0-9A-F]{4}$/, '').includes('6304'), false);
     });
 
     await test('nominal dan durasi tidak bisa diubah dari sisi klien', async () => {

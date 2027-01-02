@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>BULTOK - Paket & Pembelian</title>
     <link rel="stylesheet" href="/app/ui.css">
+    <link rel="icon" href="/icon/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icon/icon-32.png">
+    <link rel="apple-touch-icon" href="/icon/icon-180.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#0b1a2e">
+
     <style>
         .topbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
         .who { display: flex; align-items: center; gap: 12px; }
@@ -21,7 +27,7 @@
 <div class="sid-wrap">
     <div class="topbar">
         <div class="sid-brand" style="margin:0">
-            <div class="sid-logo">B</div>
+            <img class="sid-logo" src="/icon/icon-192.png" alt="BULTOK" width="46" height="46">
             <div>
                 <h1>BULTOK</h1>
                 <p>Paket berlangganan &amp; riwayat pembelian</p>
@@ -73,6 +79,7 @@
                             pembayaran diperiksa dan dikonfirmasi oleh administrator.
                         </p>
                         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+                            <a class="sid-btn ghost sm" id="downloadQr" download hidden>Unduh QRIS</a>
                             <button class="sid-btn ghost sm" id="refreshPayment" type="button">Periksa status</button>
                             <button class="sid-btn ghost sm" id="cancelPayment" type="button">Batalkan transaksi</button>
                         </div>
@@ -223,19 +230,62 @@
 
         const qr = $('qrBox');
         const payment = transaction.payment || {};
-        if (payment.qrImageUrl) {
+        const download = $('downloadQr');
+        const qrUrl = `/api/transactions/${encodeURIComponent(transaction.id)}/qris.png`;
+
+        // Gambar QR dibuat server dari payload yang sudah berisi nominal transaksi.
+        if (payment.qrString) {
+            qr.innerHTML = `
+                <img src="${qrUrl}" alt="QRIS ${SID.escapeHtml(SID.rupiah(transaction.amount))}">
+                <div class="pending">Pindai dengan aplikasi bank atau e-wallet.
+                    Nominal <b>${SID.escapeHtml(SID.rupiah(transaction.amount))}</b> sudah terisi otomatis.</div>`;
+            download.hidden = false;
+            download.href = qrUrl;
+            download.setAttribute('download', `QRIS-${transaction.id}.png`);
+        } else if (payment.qrImageUrl) {
             qr.innerHTML = `<img src="${SID.escapeHtml(payment.qrImageUrl)}" alt="QRIS">`;
-        } else if (payment.qrString) {
-            qr.innerHTML = `<div class="pending" style="word-break:break-all">${SID.escapeHtml(payment.qrString)}</div>`;
+            download.hidden = false;
+            download.href = payment.qrImageUrl;
         } else {
             const note = (payments && payments.configured === false)
                 ? 'QRIS dinamis belum tersambung. Transaksi sudah tercatat dan menunggu pemeriksaan administrator.'
                 : (payment.note || 'Menunggu QRIS dari penyedia pembayaran.');
             qr.innerHTML = `<div class="pending">${SID.escapeHtml(note)}</div>`;
+            download.hidden = true;
         }
 
         const cancellable = transaction.status === 'MENUNGGU_PEMBAYARAN';
         $('cancelPayment').disabled = !cancellable;
+        startCountdown(payment.expiresAt, transaction.status);
+    }
+
+    let countdownTimer = null;
+
+    function startCountdown(expiresAt, status) {
+        clearInterval(countdownTimer);
+        const target = expiresAt ? Date.parse(expiresAt) : 0;
+        if (!target) {
+            return;
+        }
+        const tick = () => {
+            const left = target - Date.now();
+            const label = $('payDeadline');
+            if (status !== 'MENUNGGU_PEMBAYARAN') {
+                label.textContent = SID.dateTime(expiresAt);
+                clearInterval(countdownTimer);
+                return;
+            }
+            if (left <= 0) {
+                label.textContent = 'Waktu pembayaran habis';
+                clearInterval(countdownTimer);
+                return;
+            }
+            const minutes = Math.floor(left / 60000);
+            const seconds = Math.floor((left % 60000) / 1000);
+            label.textContent = `${SID.dateTime(expiresAt)} (${minutes}:${String(seconds).padStart(2, '0')})`;
+        };
+        tick();
+        countdownTimer = setInterval(tick, 1000);
     }
 
     function startPolling() {

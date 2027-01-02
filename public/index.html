@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BulTok TikTok Live Stream Interactive | By Sidhanie</title>
+    <link rel="icon" href="/icon/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icon/icon-32.png">
+    <link rel="apple-touch-icon" href="/icon/icon-180.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#0b1a2e">
     <style>
         html,
         body {
@@ -1276,12 +1281,8 @@
             height: 54px;
             margin: 0 auto 14px;
             border-radius: 16px;
-            display: grid;
-            place-items: center;
-            font-weight: 900;
-            font-size: 22px;
-            color: #04121c;
-            background: linear-gradient(145deg, #35d6ff, #9af0ff 45%, #7c5cff);
+            display: block;
+            box-shadow: 0 12px 26px -16px rgba(53, 214, 255, 0.9);
         }
         .access-gate h2 { margin: 0 0 8px; font-size: 19px; letter-spacing: 0.4px; }
         .access-gate p { margin: 0 0 14px; font-size: 13.5px; line-height: 1.6; color: #93a7c4; }
@@ -1319,7 +1320,7 @@
 <body>
     <div class="access-gate" id="accessGate" role="dialog" aria-modal="true" aria-live="polite">
         <div class="gate-card">
-            <div class="gate-logo">B</div>
+            <img class="gate-logo" src="/icon/icon-192.png" alt="BULTOK" width="54" height="54">
             <h2>BULTOK terkunci</h2>
             <div class="gate-badge" id="gateBadge">Memeriksa akses</div>
             <p id="gateMessage">Memeriksa sesi Google dan status paket...</p>

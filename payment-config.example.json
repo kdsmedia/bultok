@@ -1,11 +1,15 @@
 {
   "_catatan": [
-    "Contoh konfigurasi penyedia QRIS dinamis untuk SIDHANIE/BULTOK.",
-    "Salin berkas ini menjadi data/payment-config.json lalu isi dengan data resmi",
-    "dari administrator/penyedia pembayaran. Berkas ini TIDAK berisi kredensial asli",
-    "dan data/payment-config.json tidak ikut di-commit (folder data/ diabaikan git).",
-    "Nilai yang sama juga bisa diberikan lewat environment variable yang tercantum."
+    "Contoh konfigurasi pembayaran QRIS untuk BULTOK.",
+    "Salin berkas ini menjadi data/payment-config.json lalu sesuaikan. Berkas ini",
+    "TIDAK berisi kredensial asli dan data/payment-config.json tidak ikut di-commit",
+    "(folder data/ diabaikan git).",
+    "Mode 'local' memakai payload QRIS statis merchant: server menyisipkan nominal",
+    "tiap transaksi lalu menghitung ulang CRC, tanpa API penyedia.",
+    "Mode 'http' dipakai bila penyedia QRIS memberi endpoint resmi."
   ],
+  "mode": "local",
+  "payload": "00020101021126610014COM.GO-JEK.WWW01189360091439663050810210G9663050810303UMI51440014ID.CO.QRIS.WWW0215ID10254671365660303UMI5204899953033605802ID5925ALTOMEDIA, Digital & Krea6008KARAWANG61054136162070703A016304C1E4",
   "provider": "nama-penyedia-qris",
   "merchantId": "merchant-id-dari-penyedia",
   "apiKey": "API_KEY_DARI_PENYEDIA",
@@ -13,6 +17,8 @@
   "statusEndpoint": "https://endpoint-penyedia/status-pembayaran",
   "webhookSecret": "RAHASIA_WEBHOOK_DARI_PENYEDIA",
   "_env": {
+    "mode": "QRIS_MODE",
+    "payload": "QRIS_PAYLOAD",
     "provider": "QRIS_PROVIDER",
     "merchantId": "QRIS_MERCHANT_ID",
     "apiKey": "QRIS_API_KEY",
@@ -27,7 +33,7 @@
     "expiresAt": "batas waktu pembayaran (ISO 8601) bila ada"
   },
   "_bentuk_callback": {
-    "referenceId": "ID transaksi SID-TRX-... atau referensi penyedia",
+    "referenceId": "ID transaksi BLT-TRX-... atau referensi penyedia",
     "status": "pending | paid | settled | expired | failed | cancelled",
     "amount": "nominal yang dibayar, harus sama dengan harga paket",
     "paidAt": "waktu pembayaran (ISO 8601)",

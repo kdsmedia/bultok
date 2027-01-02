@@ -1,15 +1,16 @@
 {
   "name": "bultok",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "A TikTok live connector app with WebSocket support",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/test-welcome.js && node scripts/test-user-info.js && node scripts/test-tts.js && node scripts/test-floating.js && node scripts/test-gift.js && node scripts/test-audio.js && node scripts/test-music.js && node scripts/test-pull-refresh.js && node scripts/test-frames.js && node scripts/test-auth.js && node scripts/test-payments.js && node scripts/test-admin.js"
+    "test": "node scripts/test-welcome.js && node scripts/test-user-info.js && node scripts/test-tts.js && node scripts/test-floating.js && node scripts/test-gift.js && node scripts/test-audio.js && node scripts/test-music.js && node scripts/test-pull-refresh.js && node scripts/test-frames.js && node scripts/test-auth.js && node scripts/test-payments.js && node scripts/test-qris.js && node scripts/test-admin.js"
   },
   "dependencies": {
     "@andresaya/edge-tts": "^1.9.2",
     "express": "^5.3.0",
+    "qrcode": "^1.5.4",
     "tiktok-live-connector": "^2.7.0",
     "ws": "^8.23.4"
   },

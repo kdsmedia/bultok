@@ -23,12 +23,15 @@ Butuh Node >= 20. `node --check server.js` untuk cek sintaks cepat.
 - `lib/store.js` + `lib/db.js` — penyimpanan JSON per koleksi (users, sessions, packages, transactions, api-keys, admin-logs, counters) dengan tulis atomik.
 - `lib/auth.js` — verifikasi ID token Google/Firebase di server, sesi, kunci koneksi, middleware `requireAuth`/`requireAdmin`/`requireActiveSubscription`.
 - `lib/subscription.js` — status paket, aturan aktivasi, kedaluwarsa transaksi.
-- `lib/payments/qris.js` — adapter QRIS dinamis (masih menunggu konfigurasi penyedia).
+- `lib/payments/qris-payload.js` — payload QRIS EMVCo: CRC-16, baca tag, sisipkan nominal.
+- `lib/payments/qris.js` — mode lokal (payload merchant) dan mode penyedia (endpoint HTTP).
 - `lib/api.js` — seluruh rute `/api/*` (auth, paket, transaksi, admin, webhook).
 - `public/login.html` — halaman awal + tombol LOGIN DENGAN GOOGLE (Firebase Auth).
 - `public/paket.html` — pilih paket, pembayaran QRIS, status langganan, riwayat, kunci OBS.
 - `public/admin.html` — Admin Panel (pengguna, paket, API key, pembelian/transaksi, log).
 - `public/app/` — aset bersama halaman akun (`ui.css`, `client.js`).
+- `public/icon/` — ikon aplikasi (1024/512/384/192/180/96/64/32 + `favicon.ico`), dibuat ulang `python3 scripts/make-icon.py`.
+- `public/manifest.webmanifest` — manifest PWA (nama, tema, ikon).
 - `payment-config.example.json` — contoh konfigurasi penyedia QRIS (tanpa kredensial asli).
 - `public/frames/vip1..vip5.png` — bingkai gift transparan 512x512, dihasilkan `scripts/extract-frames.py` dari `1798551411048.jpg`.
 - `public/sounds/` — efek suara (`anjay`, `hallo`, `kentut`, `winner`).
@@ -49,6 +52,10 @@ Server → klien: `status` (idle/connecting/connected/error), `error`, `play-sou
 | 50–199 | VIP 3 |
 | 200–999 | VIP 4 |
 | >= 1000 | VIP 5 |
+
+## Ikon dan splashscreen
+
+Ikon aplikasi dibuat oleh `scripts/make-icon.py` (Pillow): rounded-square bergradasi laut malam, huruf B tebal, titik LIVE merah. Skrip menghasilkan `public/icon/icon-*.png` dan `favicon.ico`; jalankan ulang skrip setiap kali resep diubah. Halaman `login.html` memakai ikon itu untuk splashscreen (animasi CSS yang memudar sendiri, jadi tetap hilang walau JavaScript gagal), dan semua halaman memasang favicon, `apple-touch-icon`, serta `manifest.webmanifest`.
 
 ## Login Google, paket langganan, dan Admin Panel
 
@@ -76,11 +83,14 @@ OBS Browser Source tidak bisa membuka popup Google. Pengguna membuat **kunci kon
 - `POST /api/transactions` mengambil harga, durasi, dan nama paket dari database; nilai `price`/`amount`/`status` dari klien diabaikan. ID transaksi berurutan unik `BLT-TRX-<tahun>-<6 digit>`.
 - Transaksi menyimpan salinan identitas pembeli, paket, nominal, data pembayaran (referensi penyedia, QR, batas waktu), hasil verifikasi admin, dan riwayat status.
 
-### QRIS dinamis (menunggu konfigurasi penyedia)
+### QRIS dinamis
 
-`lib/payments/qris.js` sudah berupa adapter: `createCharge()` meminta QRIS ke `createEndpoint` dan `verifyWebhook()` memeriksa HMAC-SHA256 body mentah. Selama `provider`/`apiKey`/`createEndpoint` kosong, `describe()` melaporkan `configured: false`, transaksi tetap `MENUNGGU_PEMBAYARAN`, dan tidak ada status berhasil yang dibuat-buat.
+Dua mode, dipilih otomatis:
 
-Isi `data/payment-config.json` (salin dari `payment-config.example.json`) atau env: `QRIS_PROVIDER`, `QRIS_MERCHANT_ID`, `QRIS_API_KEY`, `QRIS_CREATE_ENDPOINT`, `QRIS_STATUS_ENDPOINT`, `QRIS_WEBHOOK_SECRET`. Folder `data/` diabaikan git, jadi kredensial tidak ikut ter-commit.
+- **Mode lokal (`local`, default).** Payload QRIS statis milik merchant (`config.QRIS_PAYLOAD`, bisa diganti lewat env `QRIS_PAYLOAD` atau `data/payment-config.json`) diubah menjadi QRIS dinamis di server: tag 54 (nominal) disisipkan pada urutan tag yang benar, tag 6304 dipertahankan, lalu CRC-16/CCITT-FALSE dihitung ulang. Nominal berasal dari harga paket di database, jadi browser tidak bisa mengubah jumlah tagihan. Gambar QR dibuat endpoint `GET /api/transactions/:id/qris.png` (hanya pemilik transaksi atau admin) dan sudah diuji bisa dipindai.
+- **Mode penyedia (`http`).** Dipakai bila `provider`, `apiKey`, dan `createEndpoint` diisi: `createCharge()` meminta QRIS ke penyedia dan `verifyWebhook()` memeriksa HMAC-SHA256 body mentah.
+
+Berkas konfigurasi: `data/payment-config.json` (salin dari `payment-config.example.json`) atau env `QRIS_MODE`, `QRIS_PAYLOAD`, `QRIS_PROVIDER`, `QRIS_MERCHANT_ID`, `QRIS_API_KEY`, `QRIS_CREATE_ENDPOINT`, `QRIS_STATUS_ENDPOINT`, `QRIS_WEBHOOK_SECRET`. Folder `data/` diabaikan git, jadi kredensial tidak ikut ter-commit. Batas waktu pembayaran diatur `PAYMENT_WINDOW_MINUTES` (default 15 menit) dan dihitung mundur di halaman pembayaran.
 
 Webhook `POST /api/payments/webhook` menolak semua callback bila rahasia webhook belum diisi, memeriksa nominal terhadap harga transaksi, dan **hanya** menandai `MENUNGGU_KONFIRMASI`; aktivasi tetap menunggu admin.
 
@@ -209,6 +219,7 @@ Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol 
 - `scripts/test-frames.js` membaca PNG bingkai tanpa dependensi (dekoder PNG + flood fill sendiri): ukuran 512x512 RGBA, tidak ada objek terlepas di area tengah bawah pita, objek utama menutupi kanvas, dan `FRAME_VERSION` di `index.html` sudah dinaikkan.
 - `scripts/test-auth.js` menguji login Google (tanda tangan, audiens, kedaluwarsa, identitas dari token), sesi, kunci koneksi, logout, dan penjagaan admin. Token dibuat dengan kunci RSA lokal lewat `scripts/helpers/session.js` (jalur verifikasi yang sama dengan produksi).
 - `scripts/test-payments.js` menguji harga tiga paket, penolakan fitur tanpa paket, ID transaksi unik, harga dari database, transaksi masuk admin panel, konfirmasi/penolakan, aktivasi dari waktu konfirmasi, antrean paket, kedaluwarsa otomatis, webhook bertanda tangan, dan log.
+- `scripts/test-qris.js` menguji CRC payload merchant asli, penyisipan nominal, urutan tag, penolakan payload yang diubah, serta endpoint gambar QR (pemilik vs orang lain).
 - `scripts/test-admin.js` menguji ringkasan admin, daftar pengguna, kelola paket, filter/pencarian transaksi, detail transaksi, kelola API key, dan log.
 - `scripts/test-gift.js` menjalankan `server.js` sungguhan di port 45871 dengan konektor TikTok palsu (`require.cache`), lalu memeriksa pesan `big-photo`, `giftTier`, dan timer cadangan hadiah.
 - Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).

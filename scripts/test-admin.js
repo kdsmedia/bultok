@@ -95,7 +95,8 @@ async function main() {
         assert.ok(overview.body.users >= 2);
         assert.strictEqual(overview.body.transactions, 1);
         assert.strictEqual(overview.body.revenue, 90000);
-        assert.strictEqual(overview.body.payments.configured, false);
+        assert.strictEqual(overview.body.payments.configured, true);
+        assert.strictEqual(overview.body.payments.mode, 'local');
     });
 
     await test('daftar pengguna menampilkan status paket dan bisa dicari', async () => {
