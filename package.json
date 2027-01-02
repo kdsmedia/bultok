@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/test-welcome.js && node scripts/test-user-info.js && node scripts/test-tts.js && node scripts/test-floating.js && node scripts/test-gift.js && node scripts/test-audio.js && node scripts/test-music.js && node scripts/test-pull-refresh.js && node scripts/test-frames.js && node scripts/test-auth.js && node scripts/test-payments.js && node scripts/test-qris.js && node scripts/test-games.js && node scripts/test-admin.js && node scripts/test-rules.js && node scripts/test-admin-sync.js",
+    "test": "node scripts/test-welcome.js && node scripts/test-user-info.js && node scripts/test-tts.js && node scripts/test-floating.js && node scripts/test-gift.js && node scripts/test-audio.js && node scripts/test-music.js && node scripts/test-pull-refresh.js && node scripts/test-frames.js && node scripts/test-auth.js && node scripts/test-payments.js && node scripts/test-qris.js && node scripts/test-games.js && node scripts/test-admin.js && node scripts/test-rules.js && node scripts/test-admin-sync.js && node scripts/test-reconnect.js",
     "dev": "PORT=12000 node server.js",
     "rules:deploy": "bash scripts/deploy-firebase-rules.sh",
     "rules:check": "bash scripts/deploy-firebase-rules.sh --check"

@@ -242,6 +242,20 @@ Berkas `IMG_*.png` di root adalah berkas pribadi pengguna: sudah masuk `.gitigno
 
 Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol setelan 3000, overlay 3001, popup 3002). Jangan menaikkan z-index konten melebihi UI, popup setelan akan tertutup.
 
+## Ketahanan koneksi TikTok
+
+Tiga hal membuat sambungan sering terputus lalu menyambung ulang terus:
+
+1. `tiktok-live-connector` 2.x memutus socket yang hening 35 detik (`DEFAULT_WS_INACTIVITY_TIMEOUT`). Live yang sepi jadi terputus sendiri. `server.js` menaikkannya ke 180 detik lewat `wsConfigOverrides`, dengan denyut tetap 10 detik.
+2. Sambung ulang dulu membuat instance `TikTokLiveConnection` baru setiap kali, jadi cookie, perangkat, dan sesi TikTok hilang dan permintaan tanda tangan menumpuk. Sekarang instance yang sama dipakai ulang (`liveConnectionFor`), dan instance baru hanya dibuat saat streamer berganti atau gagal tiga kali berurutan.
+3. Koneksi TikTok dulu diputus begitu dasbor terakhir menutup socket, sehingga reload halaman atau HP yang terkunci memaksa sambungan baru dari nol. Sekarang ada tenggang 5 menit (`CLIENT_GRACE_MS`) sebelum dilepas.
+
+Sambung ulang tidak pernah menyerah: jeda 1 detik lalu berlipat sampai maksimal 15 detik, dengan sedikit acak agar tidak menabrak TikTok bersamaan. Status tetap `reconnecting` (LED merah berkedip) dan nomor percobaan ikut dikirim. `connect()` dibatasi 30 detik supaya percobaan yang menggantung tidak menahan status selamanya, dan semua pembukaan sambungan diserialkan (`openTask`) agar dua tab yang menekan Hubungkan bersamaan tidak membuka dua socket (TikTok memutus yang lama).
+
+Layanan tanda tangan Euler Stream membatasi permintaan bila tidak memakai kunci API; tanpa kunci, sambungan gagal berulang kali dengan `SignatureRateLimitError`. Bila itu terjadi, jeda sambung ulang dinaikkan ke 60 detik (atau mengikuti header `retry-after`) dan panel menampilkan pesan agar kunci dipasang. Setel `TIKTOK_SIGN_API_KEY` (kunci gratis dari eulerstream.com) untuk kuota yang lebih longgar.
+
+`GET /health` menampilkan `live`, `target`, `liveState`, `reconnectAttempts`, dan `signRateLimited` untuk mendiagnosa tanpa membuka log.
+
 ## Uji
 
 - `npm test` → `scripts/test-welcome.js` (24 kasus), `scripts/test-user-info.js` (8 kasus), `scripts/test-tts.js` (16 kasus), `scripts/test-floating.js` (9 kasus), `scripts/test-gift.js` (3 kasus).
@@ -252,9 +266,10 @@ Konten (foto melayang 1000, foto besar 2000) selalu di bawah kontrol UI (tombol 
 - `scripts/test-payments.js` menguji harga tiga paket, penolakan fitur tanpa paket, ID transaksi unik, harga dari database, transaksi masuk admin panel, konfirmasi/penolakan, aktivasi dari waktu konfirmasi, antrean paket, kedaluwarsa otomatis, webhook bertanda tangan, dan log.
 - `scripts/test-qris.js` menguji CRC payload merchant asli, penyisipan nominal, urutan tag, penolakan payload yang diubah, serta endpoint gambar QR (pemilik vs orang lain).
 - `scripts/test-admin.js` menguji ringkasan admin, gerbang `/admin.html` (tamu, pengguna biasa, admin), daftar & detail pengguna, aktif/nonaktif akun (termasuk akun admin yang dilindungi dan penolakan login), penetapan paket oleh admin, kelola paket (edit nama/durasi/harga, ON/OFF, langganan lama tetap berjalan), kunci API sistem (tambah/ubah/hapus, nilai tidak pernah dikirim balik atau masuk log), filter/pencarian transaksi, dan log.
+- `scripts/test-reconnect.js` menguji ketahanan koneksi: batas hening connector dinaikkan, putus sebentar pulih dengan instance yang sama, sambung ulang tetap jalan sampai percobaan ke-31 dan seterusnya (tidak menyerah), `connect()` yang menggantung dibatalkan lalu dicoba lagi, batas layanan tanda tangan dihormati dengan jeda panjang, dua dasbor tidak membuka dua socket, dan koneksi TikTok tidak diputus saat dasbor ditutup sebentar (baru dilepas setelah tenggang).
 - `scripts/test-gift.js` menjalankan `server.js` sungguhan di port 45871 dengan konektor TikTok palsu (`require.cache`), lalu memeriksa pesan `big-photo`, `giftTier`, dan timer cadangan hadiah.
 - Uji tampilan tanpa live: `?demo=1..5` menampilkan foto besar + bingkai, `?demo=0` menampilkan avatar huruf (tanpa foto).
 
-- `curl localhost:PORT/health` → `{status:'ok', sounds:n}`; rute tak dikenal → 404.
+- `curl localhost:PORT/health` → `{status:'ok', live, target, liveState, reconnectAttempts, signRateLimited, clients, sounds}`; rute tak dikenal → 404.
 - Alur WS bisa diuji dengan `ws` dari Node: kirim `connect`, amati `status` idle → connecting → error bila akun tidak live.
 - Untuk menguji gift tanpa live sungguhan, jalankan `server.js` dengan konektor palsu: ganti isi `require.cache` untuk `tiktok-live-connector` dengan kelas `EventEmitter` yang `connect()`-nya resolve, lalu `emit('gift', {user, gift:{name,diamondCount}, repeatCount, repeatEnd:1})`.

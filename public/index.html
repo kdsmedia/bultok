@@ -2432,8 +2432,11 @@
                     setStatus('');
                     break;
                 case 'reconnecting':
+                    // Pesan dari server dipakai bila ada: bisa berisi alasan
+                    // (misalnya layanan tanda tangan sedang membatasi).
                     setStatus(
-                        `Koneksi TikTok terputus, menyambung ulang otomatis (percobaan ${data.attempt || 1})...`,
+                        data.message
+                            || `Koneksi TikTok terputus, menyambung ulang otomatis (percobaan ${data.attempt || 1})...`,
                         true,
                         true
                     );

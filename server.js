@@ -91,16 +91,39 @@ function buildSoundMapping() {
 
 const soundMapping = buildSoundMapping();
 
-let tiktokLiveConnection = null;
-let liveUsername = null;
-let desiredUsername = null;
+let tiktokLiveConnection = null;   // instance connector yang sedang dipakai
+let connectionUsername = null;     // username pemilik instance di atas
+let liveUsername = null;           // username yang benar-benar tersambung
+let desiredUsername = null;        // target yang bertahan walau koneksi putus
 let liveStatus = 'idle';
 let reconnectAttempts = 0;
 let reconnectTimer = null;
+let reconnectInFlight = false;
+let openTask = null;
+let connectFailures = 0;
+let clientGraceTimer = null;
 
-const MAX_RECONNECT_ATTEMPTS = 30;
-const RECONNECT_BASE_MS = 3000;
-const RECONNECT_MAX_MS = 60000;
+// Angka bisa ditimpa lewat env supaya pengujian tidak perlu menunggu lama.
+function envMs(name, fallback) {
+    const value = Number(process.env[name]);
+    return Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+const RECONNECT_START_MS = envMs('BULTOK_RECONNECT_START_MS', 1000);
+const RECONNECT_MAX_MS = envMs('BULTOK_RECONNECT_MAX_MS', 15000);
+const CONNECT_TIMEOUT_MS = envMs('BULTOK_CONNECT_TIMEOUT_MS', 30000);
+// Tab dasbor bisa reload, HP terkunci, atau jaringan berkedip. Selama tenggang
+// ini koneksi TikTok dibiarkan hidup supaya tidak menyambung ulang dari nol.
+const CLIENT_GRACE_MS = envMs('BULTOK_CLIENT_GRACE_MS', 5 * 60 * 1000);
+// Connector 2.x memutus socket yang hening 35 detik, sehingga live yang sepi
+// terputus lalu menyambung ulang terus. Dinaikkan seperti perilaku versi 1.x.
+const WS_INACTIVITY_TIMEOUT_MS = envMs('BULTOK_WS_INACTIVITY_MS', 180000);
+const WS_PING_INTERVAL_MS = envMs('BULTOK_WS_PING_MS', 10000);
+const SIGN_API_KEY = String(process.env.TIKTOK_SIGN_API_KEY || '').trim();
+// Layanan tanda tangan Euler Stream membatasi permintaan tanpa kunci API.
+// Saat terkena batas, sambung ulang diberi jeda jauh lebih panjang.
+const RATE_LIMIT_PAUSE_MS = envMs('BULTOK_RATE_LIMIT_PAUSE_MS', 60000);
+let signRateLimitedUntil = 0;
 
 // Antrean suara: satu suara diputar bergantian agar tidak saling menimpa
 const soundQueue = [];
@@ -295,23 +318,37 @@ function handleChat(data) {
     }
 }
 
+function createLiveConnection(username) {
+    const options = {
+        fetchRoomInfoOnConnect: true,
+        processInitialData: true,
+        wsConfigOverrides: {
+            DEFAULT_WS_INACTIVITY_TIMEOUT: WS_INACTIVITY_TIMEOUT_MS,
+            DEFAULT_WS_PING_INTERVAL: WS_PING_INTERVAL_MS
+        }
+    };
+    if (SIGN_API_KEY) {
+        options.apiKey = SIGN_API_KEY;
+    }
+    return new TikTokLiveConnection(username, options);
+}
+
 function registerHandlers(connection) {
     connection.on('connected', (state) => console.log(`Hurray! Connected! roomId ${state.roomId}`));
     connection.on('disconnected', () => {
-        console.log('Disconnected :(');
         if (connection !== tiktokLiveConnection) {
             return;
         }
-        tiktokLiveConnection = null;
+        console.log('Disconnected :(');
+        // Instance sengaja disimpan: sambung ulang memakai sesi yang sama.
         liveUsername = null;
         welcome.setChatAvailable(false);
         scheduleReconnect('koneksi terputus');
     });
+    // Galat tidak langsung memicu sambung ulang: socket yang benar-benar mati
+    // selalu diikuti 'disconnected', jadi tidak ada dua sambungan berjalan.
     connection.on('error', (err) => {
         console.error('TikTok connection error:', (err && err.message) || err);
-        if (connection === tiktokLiveConnection) {
-            scheduleReconnect('error koneksi');
-        }
     });
     connection.on('streamEnd', () => {
         console.log('Stream ended');
@@ -342,46 +379,76 @@ function clearReconnect() {
     reconnectAttempts = 0;
 }
 
+// Melepas instance aktif tanpa menyentuh target (desiredUsername), sehingga
+// sambung ulang tetap tahu harus ke mana.
+function dropLiveConnection(options = {}) {
+    const connection = tiktokLiveConnection;
+    tiktokLiveConnection = null;
+    connectionUsername = null;
+    liveUsername = null;
+    welcome.setChatAvailable(false);
+    if (connection && !options.closed) {
+        Promise.resolve()
+            .then(() => connection.disconnect())
+            .catch((err) => console.error('Gagal memutus koneksi lama:', err && err.message));
+    }
+}
+
 function disconnectLive(options = {}) {
     if (options.forget) {
         desiredUsername = null;
         clearReconnect();
     }
-    if (!tiktokLiveConnection) {
-        if (options.forget) {
-            setLiveStatus('idle');
-        }
-        return;
+    const hadConnection = Boolean(tiktokLiveConnection);
+    dropLiveConnection();
+    if (options.forget && (hadConnection || options.forceStatus)) {
+        setLiveStatus('idle');
     }
-    const connection = tiktokLiveConnection;
-    tiktokLiveConnection = null;
-    liveUsername = null;
-    welcome.setChatAvailable(false);
-    Promise.resolve()
-        .then(() => connection.disconnect())
-        .catch((err) => console.error('Failed to disconnect:', err && err.message));
 }
 
-function scheduleReconnect(reason) {
-    if (!desiredUsername || reconnectTimer) {
-        return;
+function isRateLimitError(err) {
+    if (!err) {
+        return false;
     }
-    if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-        console.log(`Sambung ulang otomatis menyerah setelah ${reconnectAttempts} percobaan.`);
-        setLiveStatus('error', {
-            message: 'Gagal menyambung ulang otomatis. Tekan Hubungkan lagi.'
-        });
+    return err.name === 'SignatureRateLimitError'
+        || /rate limit|too many connections/i.test(String(err.message || ''));
+}
+
+function signRateLimitActive() {
+    return signRateLimitedUntil > Date.now();
+}
+
+function reconnectMessage(attempt) {
+    if (signRateLimitActive()) {
+        const seconds = Math.ceil((signRateLimitedUntil - Date.now()) / 1000);
+        return `Layanan tanda tangan TikTok membatasi permintaan. Menyambung ulang dalam ${seconds} detik. `
+            + 'Pasang TIKTOK_SIGN_API_KEY di server untuk kuota lebih besar.';
+    }
+    if (attempt >= 10) {
+        return `Menyambung ulang otomatis (percobaan ${attempt}). Pastikan @${desiredUsername} masih live.`;
+    }
+    return `Menyambung ulang otomatis (percobaan ${attempt})`;
+}
+
+// Tidak pernah menyerah: selama target masih diinginkan, sambung ulang terus
+// dengan jeda pendek (maksimal RECONNECT_MAX_MS) supaya overlay cepat pulih.
+function scheduleReconnect(reason) {
+    if (!desiredUsername || reconnectTimer || reconnectInFlight) {
         return;
     }
     reconnectAttempts += 1;
-    const delay = Math.min(RECONNECT_BASE_MS * 2 ** (reconnectAttempts - 1), RECONNECT_MAX_MS);
+    const base = Math.min(RECONNECT_START_MS * 2 ** (reconnectAttempts - 1), RECONNECT_MAX_MS);
+    const limitedFor = signRateLimitedUntil - Date.now();
+    const delay = limitedFor > 0
+        ? Math.round(limitedFor)
+        : Math.max(50, Math.round(base * (0.85 + Math.random() * 0.3)));
     console.log(
-        `Menyambung ulang @${desiredUsername} dalam ${Math.round(delay / 1000)} detik ` +
-        `(percobaan ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS}) — ${reason}`
+        `Menyambung ulang @${desiredUsername} dalam ${(delay / 1000).toFixed(1)} detik ` +
+        `(percobaan ${reconnectAttempts}) — ${reason}`
     );
     setLiveStatus('reconnecting', {
         attempt: reconnectAttempts,
-        message: `Menyambung ulang otomatis (percobaan ${reconnectAttempts})`
+        message: reconnectMessage(reconnectAttempts)
     });
     reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
@@ -390,42 +457,166 @@ function scheduleReconnect(reason) {
 }
 
 async function attemptReconnect() {
-    if (!desiredUsername) {
+    if (!desiredUsername || reconnectInFlight) {
         return;
     }
+    const target = desiredUsername;
+    reconnectInFlight = true;
+    let failure = null;
     try {
-        await openLiveConnection(desiredUsername, { reconnecting: true });
+        await openLiveConnection(target, { reconnecting: true });
     } catch (err) {
-        console.error('Sambung ulang gagal:', err && err.message);
-        disconnectLive();
-        scheduleReconnect('sambung ulang gagal');
+        failure = err;
+    } finally {
+        reconnectInFlight = false;
     }
+    if (!failure) {
+        return;
+    }
+    console.error('Sambung ulang gagal:', (failure && failure.message) || failure);
+    liveUsername = null;
+    welcome.setChatAvailable(false);
+    noteRateLimit(failure);
+    if (failure && failure.name === 'UserOfflineError') {
+        // Live belum berjalan: instance masih sehat, cukup tunggu.
+        console.log('Live belum berjalan; menunggu lalu mencoba lagi.');
+        scheduleReconnect('live belum berjalan');
+        return;
+    }
+    connectFailures += 1;
+    if (connectFailures >= 3) {
+        // Gagal terus: mulai dari sesi TikTok yang bersih.
+        connectFailures = 0;
+        dropLiveConnection({ closed: true });
+    }
+    scheduleReconnect('sambung ulang gagal');
 }
 
-async function openLiveConnection(username, options = {}) {
-    disconnectLive();
+function noteRateLimit(err) {
+    if (!isRateLimitError(err)) {
+        return;
+    }
+    const retryAfter = Number(err.retryAfter) || 0;
+    const pause = Math.max(RATE_LIMIT_PAUSE_MS, retryAfter);
+    signRateLimitedUntil = Date.now() + pause;
+    console.warn(
+        `Layanan tanda tangan TikTok membatasi permintaan. Jeda ${Math.round(pause / 1000)} detik. ` +
+        (SIGN_API_KEY
+            ? 'Kuota kunci API TIKTOK_SIGN_API_KEY sudah terpakai.'
+            : 'Pasang TIKTOK_SIGN_API_KEY untuk kuota lebih besar.')
+    );
+}
+
+function connectWithTimeout(connection) {
+    let timer = null;
+    const timeout = new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+            const err = new Error(`TikTok tidak menjawab dalam ${Math.round(CONNECT_TIMEOUT_MS / 1000)} detik.`);
+            err.bultokTimeout = true;
+            reject(err);
+        }, CONNECT_TIMEOUT_MS);
+        if (typeof timer.unref === 'function') {
+            timer.unref();
+        }
+    });
+    return Promise.race([connection.connect(), timeout]).finally(() => clearTimeout(timer));
+}
+
+// Satu instance dipakai ulang untuk streamer yang sama: cookie, perangkat, dan
+// sesi TikTok tetap, sehingga sambung ulang lebih cepat dan tidak mudah
+// dianggap bot. Instance baru dibuat saat streamer berganti atau koneksi rusak.
+function liveConnectionFor(username) {
+    if (!tiktokLiveConnection || connectionUsername !== username) {
+        dropLiveConnection({ closed: true });
+        const connection = createLiveConnection(username);
+        tiktokLiveConnection = connection;
+        connectionUsername = username;
+        registerHandlers(connection);
+    }
+    return tiktokLiveConnection;
+}
+
+function openLiveConnection(username, options = {}) {
+    const run = (openTask || Promise.resolve())
+        .catch(() => {})
+        .then(() => doOpenLiveConnection(username, options));
+    openTask = run;
+    run.finally(() => {
+        if (openTask === run) {
+            openTask = null;
+        }
+    }).catch(() => {});
+    return run;
+}
+
+async function doOpenLiveConnection(username, options = {}) {
+    const reconnecting = Boolean(options.reconnecting);
+    if (liveUsername && liveUsername !== username) {
+        dropLiveConnection();
+    }
     liveUsername = username;
-    if (options.reconnecting) {
+    if (reconnecting) {
         setLiveStatus('reconnecting', {
-            attempt: reconnectAttempts,
-            message: `Menyambung ulang otomatis (percobaan ${reconnectAttempts})`
+            attempt: reconnectAttempts || 1,
+            message: reconnectMessage(reconnectAttempts || 1)
         });
     } else {
         setLiveStatus('connecting');
     }
-    console.log('Connecting to TikTok with username:', username);
+    console.log(`Menyambung ke TikTok @${username}${reconnecting ? ` (percobaan ${reconnectAttempts})` : ''}`);
 
-    const connection = new TikTokLiveConnection(username);
-    tiktokLiveConnection = connection;
-    registerHandlers(connection);
-
-    const state = await connection.connect();
-    console.log(`Connected to roomId ${state.roomId}`);
+    let connection = liveConnectionFor(username);
+    let state;
+    try {
+        state = await connectWithTimeout(connection);
+    } catch (err) {
+        if (err && err.bultokTimeout) {
+            dropLiveConnection();
+            throw err;
+        }
+        if (err && (err.name === 'AlreadyConnectingError' || err.name === 'AlreadyConnectedError')) {
+            // Instance lama masih menggantung; buang lalu pakai yang baru sekali.
+            dropLiveConnection();
+            connection = liveConnectionFor(username);
+            state = await connectWithTimeout(connection);
+        } else {
+            throw err;
+        }
+    }
+    console.log(`Tersambung ke roomId ${state.roomId}`);
     welcome.setChatAvailable(true);
     reconnectAttempts = 0;
+    connectFailures = 0;
+    signRateLimitedUntil = 0;
     setLiveStatus('connected', { roomId: state.roomId });
     broadcast(welcomeState());
     return state;
+}
+
+// Tenggang sebelum memutus TikTok setelah dasbor terakhir tertutup. Tanpa ini,
+// reload halaman atau HP yang terkunci memaksa sambungan baru dari awal.
+function scheduleClientGraceDisconnect() {
+    if (clientGraceTimer || !desiredUsername) {
+        return;
+    }
+    clientGraceTimer = setTimeout(() => {
+        clientGraceTimer = null;
+        if (wss.clients.size > 0) {
+            return;
+        }
+        console.log(`Tidak ada dasbor ${Math.round(CLIENT_GRACE_MS / 1000)} detik; memutus TikTok.`);
+        disconnectLive({ forget: true, forceStatus: true });
+    }, CLIENT_GRACE_MS);
+    if (typeof clientGraceTimer.unref === 'function') {
+        clientGraceTimer.unref();
+    }
+}
+
+function cancelClientGraceDisconnect() {
+    if (clientGraceTimer) {
+        clearTimeout(clientGraceTimer);
+        clientGraceTimer = null;
+    }
 }
 
 async function connectToLive(ws, username) {
@@ -435,21 +626,40 @@ async function connectToLive(ws, username) {
     }
 
     const normalized = username.replace(/^@/, '');
-    if (tiktokLiveConnection && liveUsername === normalized) {
+    if (tiktokLiveConnection && liveUsername === normalized && liveStatus === 'connected') {
         send(ws, { type: 'status', state: 'connected', username: normalized });
         return;
     }
 
-    desiredUsername = normalized;
-    clearReconnect();
+    // Sambung ulang ke target yang sama sedang berjalan: cukup ikut menunggu,
+    // jangan buka sambungan kedua (TikTok memutus yang lama bila dobel).
+    if (normalized === desiredUsername && (reconnectInFlight || reconnectTimer)) {
+        send(ws, {
+            type: 'status',
+            state: liveStatus,
+            username: normalized,
+            attempt: reconnectAttempts || undefined
+        });
+        return;
+    }
+
+    if (normalized !== desiredUsername) {
+        desiredUsername = normalized;
+        clearReconnect();
+    }
+    cancelClientGraceDisconnect();
 
     try {
         await openLiveConnection(normalized);
     } catch (err) {
-        console.error('Failed to connect:', err && err.message);
-        disconnectLive();
-        setLiveStatus('error', {
-            message: (err && err.message) || 'Gagal terhubung ke live TikTok.'
+        console.error('Failed to connect:', (err && err.message) || err);
+        noteRateLimit(err);
+        send(ws, {
+            type: 'error',
+            message: isRateLimitError(err)
+                ? 'Layanan tanda tangan TikTok membatasi permintaan. Pasang TIKTOK_SIGN_API_KEY di server, '
+                    + 'lalu tekan Hubungkan lagi.'
+                : `Gagal menyambung ke @${normalized}: ${(err && err.message) || 'tidak diketahui'}. Mencoba lagi otomatis.`
         });
         scheduleReconnect('sambungan awal gagal');
     }
@@ -480,6 +690,10 @@ app.get('/health', (req, res) => {
     res.json({
         status: 'ok',
         live: liveUsername,
+        target: desiredUsername,
+        liveState: liveStatus,
+        reconnectAttempts,
+        signRateLimited: signRateLimitActive(),
         clients: wss.clients.size,
         sounds: availableSounds.size
     });
@@ -522,6 +736,7 @@ function accessFor(value) {
 
 wss.on('connection', (ws, req) => {
     console.log('WebSocket connection established.');
+    cancelClientGraceDisconnect();
     ws.isAlive = true;
     ws.sidAccess = req ? accessFor(null) : null;
     if (req) {
@@ -632,7 +847,7 @@ wss.on('connection', (ws, req) => {
         console.log('WebSocket connection closed.');
         if (wss.clients.size === 0) {
             stopAllSounds();
-            disconnectLive();
+            scheduleClientGraceDisconnect();
         }
     });
 });
