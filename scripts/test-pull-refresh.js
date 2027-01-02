@@ -290,6 +290,12 @@ async function run() {
         assert(/aria-label="Muat ulang halaman"/.test(html), 'tombol muat ulang tanpa label aksesibilitas');
         assert(/title="Muat ulang halaman"/.test(html), 'tombol muat ulang tanpa tooltip');
         assert(/id="refreshButton"[\s\S]{0,400}<svg/.test(html), 'ikon tombol muat ulang tidak ada');
+
+        const iconStart = html.indexOf('id="refreshButton"');
+        const iconBlock = html.slice(iconStart, html.indexOf('</button>', iconStart));
+        assert.strictEqual((iconBlock.match(/<path/g) || []).length, 2, 'ikon harus berupa busur + ujung panah');
+        assert(!iconBlock.includes('<polyline'), 'ikon panah ganda lama tidak dipakai lagi');
+        assert(/fill="currentColor"/.test(iconBlock), 'ujung panah ikon tidak solid');
         assert(/#refreshButton \{\s*right: 136px;\s*\}/.test(html), 'posisi tombol muat ulang tidak di samping fullscreen');
         assert(/#fullscreenButton \{\s*right: 78px;\s*\}/.test(html), 'posisi tombol fullscreen berubah');
         assert(/#settingsButton,\s*#refreshButton,\s*#fullscreenButton \{/.test(html), 'gaya tombol tidak seragam');
